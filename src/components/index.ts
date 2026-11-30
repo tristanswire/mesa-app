@@ -42,6 +42,7 @@ export type { FeatureCardProps } from './FeatureCard';
 
 export { AffiliateCard } from './AffiliateCard';
 export { AffiliateDisclosure } from './AffiliateDisclosure';
+export { AppErrorBoundary } from './AppErrorBoundary';
 export type { AffiliateDisclosureProps } from './AffiliateDisclosure';
 export type { AffiliateCardProps } from './AffiliateCard';
 

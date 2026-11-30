@@ -31,7 +31,9 @@ export function MainNavigator() {
       <Stack.Screen name="PrepMode" component={PrepModeScreen} />
       <Stack.Screen name="CookMode" component={CookModeScreen} />
       <Stack.Screen name="PostCook" component={PostCookScreen} />
-      <Stack.Screen name="Showcase" component={ShowcaseScreen} />
+      {/* Dev-only component gallery: not registered at all in release builds,
+          so there is no route to reach it by (MESA-002). */}
+      {__DEV__ && <Stack.Screen name="Showcase" component={ShowcaseScreen} />}
 
       {/* Profile preference edit screens */}
       <Stack.Screen name="CookingFrequency" component={CookingFrequencyScreen} />
