@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheet, type ActionSheetItem } from '../../components/ActionSheet';
 import { AffiliateCard } from '../../components/AffiliateCard';
+import { AffiliateDisclosure } from '../../components/AffiliateDisclosure';
 import { Button } from '../../components/Button';
 import { RecipeImagePlaceholder } from '../../components/RecipeImagePlaceholder';
 import { SectionLabel } from '../../components/SectionLabel';
@@ -492,7 +493,6 @@ export function RecipeDetailScreen() {
                 <AffiliateCard
                   key={tool.id}
                   productName={tool.name}
-                  price={tool.price}
                   partner={tool.partner}
                   toolId={tool.id}
                   recipeId={recipe.id}
@@ -501,9 +501,9 @@ export function RecipeDetailScreen() {
                 />
               ))}
             </View>
-            <Text role="caption" color="oliveDark" align="center" style={styles.disclosure}>
-              Affiliate links help keep Mesa ad-free.
-            </Text>
+            <View style={styles.disclosure}>
+              <AffiliateDisclosure />
+            </View>
           </View>
         )}
 

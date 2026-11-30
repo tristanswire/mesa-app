@@ -2,14 +2,16 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ChefHat } from 'lucide-react-native';
+import React, { useCallback, useState } from 'react';
+import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CAPSULE_NAV_CLEARANCE } from '../../components/CapsuleNav';
 import { SectionLabel } from '../../components/SectionLabel';
 import { SettingRow } from '../../components/SettingRow';
 import { Skeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
+import { writeRecipesExportFile } from '../../data/export';
 import { useProfileStats, useRecipesList, useUserPreferences } from '../../data/hooks';
 import {
   setShowRatingPrompt,
@@ -17,18 +19,16 @@ import {
   type CookingFrequency,
   type SkillLevel,
 } from '../../data/preferences';
-import { MOCK_PROFILE_NAME } from '../../data/user';
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from '../../lib/constants';
+import { nameInitial } from '../../lib/greeting';
 import type { MainStackParamList } from '../../navigation/types';
 import { colors, radii, spacing } from '../../theme';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 
-// Profile name + tagline are still mocked — Phase 3.10 will pull from auth/profile.
-const PROFILE_HEADER = {
-  name: MOCK_PROFILE_NAME,
-  tagline: 'Home cook',
-};
+// The name comes from preferences (set in onboarding or by tapping it here).
+// The tagline is still fixed — Phase 3.10 will pull it from auth/profile.
+const PROFILE_TAGLINE = 'Home cook';
 
 const FREQUENCY_LABELS: Record<CookingFrequency, string> = {
   '1-2x': '1-2x a week',
@@ -50,8 +50,30 @@ export function ProfileScreen() {
   // screens can't disagree. (The old "Recipes" stat counted distinct recipes
   // cooked, which read as the library size and showed 3 beside Home's 9.)
   const { data: library, ready: libraryReady } = useRecipesList();
-  const initial = PROFILE_HEADER.name.trim().charAt(0).toUpperCase();
   const { data: prefs, refresh: refreshPrefs } = useUserPreferences();
+  const displayName = prefs?.displayName ?? null;
+  const initial = nameInitial(displayName);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  const hasRecipes = library.length > 0;
+
+  // Build the Markdown backup, write it to the cache directory and hand the
+  // file to the iOS share sheet (Save to Files, AirDrop, Mail, ...). Dismissing
+  // the sheet is not an error.
+  const handleExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setExportFailed(false);
+    try {
+      const { uri } = await writeRecipesExportFile();
+      await Share.share({ url: uri });
+    } catch (e) {
+      console.error('[profile] recipe export failed', e);
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // Refresh prefs whenever Profile regains focus — covers returning from any
   // of the four edit screens.
@@ -84,14 +106,37 @@ export function ProfileScreen() {
       >
         {/* ── Profile header ───────────────────────────────────────── */}
         <View style={styles.headerBlock}>
-          {/* Initial, matching the avatar on Home's header. */}
+          {/* Initial when there's a name, a chef hat when there isn't — the
+              same avatar as Home's header. */}
           <View style={styles.avatar}>
-            <Text role="headline" color="pine" style={styles.avatarInitial}>{initial}</Text>
+            {initial ? (
+              <Text role="headline" color="pine" style={styles.avatarInitial}>{initial}</Text>
+            ) : prefs !== null ? (
+              <ChefHat size={28} color={colors.pine} strokeWidth={1.5} />
+            ) : null}
           </View>
           <View style={{ height: spacing.md }} />
-          <Text role="headline" align="center">{PROFILE_HEADER.name}</Text>
+          {/* The name is the edit control: tap to change it, or to add one. */}
+          <Pressable
+            onPress={() => navigation.navigate('DisplayName')}
+            accessibilityRole="button"
+            accessibilityLabel={displayName ? `${displayName}. Edit your name` : 'Add your name'}
+            hitSlop={8}
+            style={({ pressed }) => [styles.namePressable, pressed && { opacity: 0.6 }]}
+          >
+            {displayName ? (
+              <Text role="headline" align="center" numberOfLines={1}>{displayName}</Text>
+            ) : prefs !== null ? (
+              <Text role="headline" color="oliveDark" align="center" numberOfLines={1}>
+                Add your name
+              </Text>
+            ) : (
+              // Reserve the line while preferences load, so the header doesn't jump.
+              <Text role="headline" align="center">{' '}</Text>
+            )}
+          </Pressable>
           <View style={{ height: spacing.xs }} />
-          <Text role="caption" color="oliveDark" align="center">{PROFILE_HEADER.tagline}</Text>
+          <Text role="caption" color="oliveDark" align="center">{PROFILE_TAGLINE}</Text>
         </View>
 
         {/* ── Stats row ────────────────────────────────────────────── */}
@@ -198,6 +243,35 @@ export function ProfileScreen() {
           />
         </View>
 
+        {/* ── YOUR DATA ───────────────────────────────────────────── */}
+        <View style={{ height: spacing.xl }} />
+        <View style={styles.paddingH}>
+          <SectionLabel>YOUR DATA</SectionLabel>
+        </View>
+        <View style={{ height: spacing.md }} />
+        <View style={styles.paddingH}>
+          <Text role="caption" color="oliveDark">
+            Your recipes are stored on this iPhone. Deleting the app deletes them. Export a backup
+            anytime.
+          </Text>
+          <SettingRow
+            label={exporting ? 'Preparing export…' : 'Export recipes'}
+            onPress={handleExport}
+            disabled={!hasRecipes || exporting}
+            isLast
+          />
+          {!hasRecipes && libraryReady && (
+            <Text role="caption" color="oliveDark">
+              Import a recipe to export a backup.
+            </Text>
+          )}
+          {exportFailed && (
+            <Text role="caption" color="terracotta">
+              Couldn&apos;t export your recipes. Please try again.
+            </Text>
+          )}
+        </View>
+
         {/* ── ACCOUNT ─────────────────────────────────────────────── */}
         <View style={{ height: spacing.xl }} />
         <View style={styles.paddingH}>
@@ -274,6 +348,13 @@ const styles = StyleSheet.create({
   headerBlock: {
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
+  },
+  // Full-width tap target for the name, at least 44pt tall.
+  namePressable: {
+    minHeight: 44,
+    minWidth: 160,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   avatarInitial: {
     fontFamily: 'Inter_700Bold',

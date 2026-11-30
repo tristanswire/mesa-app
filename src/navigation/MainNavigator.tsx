@@ -5,6 +5,7 @@ import {
   CookModeScreen,
   DefaultServingSizeScreen,
   DietaryPreferencesScreen,
+  DisplayNameScreen,
   EditRecipeScreen,
   ImportScreen,
   ManualImportScreen,
@@ -37,6 +38,7 @@ export function MainNavigator() {
       <Stack.Screen name="DietaryPreferences" component={DietaryPreferencesScreen} />
       <Stack.Screen name="SkillLevel" component={SkillLevelScreen} />
       <Stack.Screen name="DefaultServingSize" component={DefaultServingSizeScreen} />
+      <Stack.Screen name="DisplayName" component={DisplayNameScreen} />
 
       {/* Modal — slides up from bottom, no tab bar */}
       <Stack.Screen

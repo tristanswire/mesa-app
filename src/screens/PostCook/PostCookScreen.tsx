@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AffiliateCard } from '../../components/AffiliateCard';
+import { AffiliateDisclosure } from '../../components/AffiliateDisclosure';
 import { Button, type ButtonProps } from '../../components/Button';
 import { IconButton } from '../../components/IconButton';
 import { SectionLabel } from '../../components/SectionLabel';
@@ -393,7 +394,6 @@ export function PostCookScreen() {
                 <View key={tool.id} style={styles.toolCardWrap}>
                   <AffiliateCard
                     productName={tool.name}
-                    price={tool.price}
                     partner={tool.partner}
                     theme={tc.cardTheme}
                     toolId={tool.id}
@@ -411,9 +411,9 @@ export function PostCookScreen() {
 
         {/* ── Affiliate disclosure ── only beside affiliate links ───── */}
         {displayedTools.length > 0 && (
-          <Text role="caption" color={tc.secondaryColor} align="center">
-            Affiliate links help keep Mesa ad-free.
-          </Text>
+          <View style={styles.paddingH}>
+            <AffiliateDisclosure theme={tc.cardTheme} />
+          </View>
         )}
       </ScrollView>
 

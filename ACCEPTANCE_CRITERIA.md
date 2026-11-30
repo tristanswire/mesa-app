@@ -21,8 +21,8 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 
 ### 0.1 In scope (V1)
 - 🟢 Guest-only — no account required to use the app
-- 🟢 Local-first: Expo SQLite + Drizzle ORM is the source of truth
-- 🟢 Affiliate-only monetization (Amazon, tag `cookwithmesa-20`), surfaced ONLY in Prep Mode and Post-Cook
+- 🟢 Local-first: Expo SQLite + Drizzle ORM is the source of truth. Recipes live only on the phone, so Profile offers a Markdown export (3.6.5)
+- 🟢 Affiliate-only monetization (Amazon, tag `cookwithmesa-20`), surfaced ONLY in Recipe Detail (Tools), Prep Mode and Post-Cook
 - 🟢 The 12 canonical screens (see §3)
 
 ### 0.2 Explicitly OUT of scope — flag as OUT-OF-SCOPE-LEAK if present and wired
@@ -75,9 +75,9 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 
 ### 2.3 Typography & icons
 - 🟢 2.3.1 — Inter is the only font family
-- 🟢 2.3.2 — Lucide icons at 1.5px stroke; Pine on light surfaces
-- 🟢 2.3.3 — Clay is NOT used for any functional icon or text (contrast fail) — grep for Clay used as text/icon color
-- 🟢 2.3.4 — Ingredient amount tokens in Cook Mode use a tinted chip (Clay on Pine), 600 weight — not just underline
+- 🟢 2.3.2 — Lucide icons at 1.5px stroke by default; up to 2px is allowed for small glyphs (≤16pt) so they hold their weight. Pine on light surfaces
+- 🟢 2.3.3 — Clay is NOT used for any functional icon or text on Cream (2.48:1 fail) — grep for Clay used as text/icon color. The one exception is the Cook Mode ingredient text on Pine (2.3.4)
+- 🟢 2.3.4 — Ingredient references in Cook Mode steps are **colored text at weight 500**, by design: no pill, background or border. Clay on Pine, Terracotta on Cream. The color shift (plus the amount in the text) marks the ingredient, and weight 500 matches the surrounding step text so the line doesn't change shape
 
 ### 2.4 Contrast safety (🟢 Structural where checkable)
 - 🟢 2.4.1 — No Terracotta CTA placed on a Pine surface (2.22:1 fail). Cook Mode CTAs use Cream/Oat fills.
@@ -90,10 +90,13 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 Each screen: confirm it exists AND its defining elements are present. Structural where the element is static; behavioral where it implies a working data path.
 
 ### 3.1 Home (🟢 + 🟡)
-- "Pick up where you left off" / last-cooked slot, leads the screen (library-first, not discovery-first)
-- "In your Bank" row from the user's own library
-- "Worth a try" discovery row appears AFTER library content
+- Pine header with the greeting, avatar, headline, search bar and quick-filter chips
+- "Last cooked" card (only when there is cook history) overlapping the header; leads the content (library-first, not discovery-first)
+- "Your bank" grid replaces the old row-based sections: two-column tiles (Breakfast, Dinner, Under 30 min, Dessert, Sides, Never cooked), each with a count. Tapping a tile opens Recipes with that filter applied. A category with no recipes has no tile (and no chip). There is no "Worth a try" / discovery row
 - 🟡 Last-cooked actually reflects real cook history
+- 🟢 3.1.1 — Greeting reads "Good morning / afternoon / evening, <name>" when a name is set and the plain "Good morning / afternoon / evening" when not (5:00–11:59, 12:00–16:59, otherwise evening)
+- 🟡 3.1.2 — The greeting is computed from a time value that refreshes when Home gains focus and once a minute while focused, not on every render (MESA-011)
+- 🟢 3.1.3 — Avatar shows the name's first initial when a name is set and a Pine Lucide ChefHat icon when not. No placeholder name ships (`MOCK_PROFILE_NAME` is gone)
 
 ### 3.2 Recipes / Library (🟢 + 🟡)
 - Search field
@@ -106,30 +109,36 @@ Each screen: confirm it exists AND its defining elements are present. Structural
 - 🟡 3.3.1 — Clipboard auto-detect banner ("Link detected — import this?") appears when a recipe URL is on the clipboard
 - 🟡 3.3.2 — URL import actually parses a real recipe end-to-end (hits the Edge Function / Claude Haiku)
 - 🟡 3.3.3 — Import error handling: malformed URL / unparseable page degrades gracefully (no crash, user-facing message)
+- 🟡 3.3.4 — When the service answers 400, 413, 429 or 503, the user sees the server's own `error` text (e.g. the rate-limit message). Network failures and unreadable bodies keep the generic wording
 
 ### 3.4 Cook Mode (🟡 — Mesa's core wedge, audit carefully)
-- Pine dark surface by default
+- Pine dark surface by default: Cook Mode **always opens in Pine dark**, whatever the system appearance
 - 🟡 3.4.1 — Inline ingredients render INSIDE the step sentence with amount chips (the defining feature)
 - 🟡 3.4.2 — Timer token renders inline; idle = Oat/Clay on Pine, active = Terracotta countdown
 - 🟡 3.4.3 — Tapping a timer token starts a named countdown
-- 🟡 3.4.4 — Swipe left/right navigates steps; tap screen edges as backup
+- 🟡 3.4.4 — Swipe left/right navigates steps, and **Previous / Next Step buttons** sit at the bottom (these replace the earlier tap-the-screen-edges backup; there are no edge taps). Next becomes Finish on the last step
 - 🟡 3.4.5 — Screen wake lock is active while Cook Mode is open
-- 🟡 3.4.6 — Auto light/dark follows system appearance; manual toggle in overflow
+- 🟡 3.4.6 — Cook Mode opens Pine dark by default and does **not** follow the system appearance. The sun/moon toggle in the top bar switches light/dark, and the choice is saved (`cook_mode_theme` in `user_preferences`) and used the next time the user cooks. Post-Cook keeps the theme Cook Mode passed it
 - 🟢 3.4.7 — Step number is large (40–56pt) as visual anchor
 - Note: timer pill uses the flex-wrap segment approach, not inline View-in-Text
 
 ### 3.5 Prep Mode (🟡)
 - Auto-generated checklist from the recipe
 - Progress indicator ("2 of 5 complete")
-- 🟡 3.5.1 — Haptic feedback fires on check (UINotificationFeedbackType.success)
+- 🟡 3.5.1 — Checking an item fires the success notification haptic (`notificationAsync(Success)`); unchecking fires the lighter selection haptic
 - 🟡 3.5.2 — Inline quantity previews next to each prep item
-- 🟡 3.5.3 — Affiliate product card(s) appear here, max 2 per surface
+- 🟡 3.5.3 — Affiliate product card(s) appear here, max 2 per surface, with the disclosure line (4.6)
 - 🟡 3.5.4 — "Finish Prep → Start Cook" carries state without forcing re-navigation
 
 ### 3.6 Profile (🟢)
-- Stats (recipes / collections / this week)
+- Stats (recipes / cooked / this week)
 - Dietary preferences, default serving size rows
 - See §0.2 note re: "Manage subscription"
+- 🟢 3.6.1 — Header shows the avatar (initial, or Pine ChefHat when there's no name), the name and a tagline
+- 🟡 3.6.2 — The name is tappable and opens a simple edit screen (the shared preference edit header, a single text field, Save). Empty shows "Add your name" in Olive Dark, which opens the same screen. Saving a blank value clears the name
+- 🟢 3.6.3 — Name rules: first name, trimmed, max 30 characters, stored in `user_preferences.display_name` (nullable) via `getDisplayName` / `setDisplayName`
+- 🟢 3.6.4 — "YOUR DATA" section sits above ACCOUNT, with the caption "Your recipes are stored on this iPhone. Deleting the app deletes them. Export a backup anytime." and an "Export recipes" row
+- 🟡 3.6.5 — "Export recipes" writes one Markdown file, `mesa-recipes-YYYY-MM-DD.md`, to the cache directory and opens the iOS share sheet with it (React Native `Share`, `url` option; no new native dependencies). Per recipe: title, source URL, time, servings, category, ingredients, numbered steps as plain text with ingredient and timer chips spelled out, and the notes from the last cook. The row is disabled, with a caption, when there are no recipes
 
 ### 3.7 Recipe Detail (🟢 + 🟡)
 - Time / servings / tag metadata
@@ -146,25 +155,27 @@ Each screen: confirm it exists AND its defining elements are present. Structural
 
 ### 3.10 Onboarding — Preferences (🟢)
 - Max 3 questions (cook frequency / dietary / skill)
+- 🟢 3.10.1 — An optional "What should we call you?" text field sits at the top (first name, max 30 characters, trimmed). It is skippable: leaving it blank is valid and Home then shows the plain greeting. It is not a fourth question and never gates "Let's cook"
 - No paywall, no forced account
 
 ### 3.11 Post-Cook (🟢 + 🟡)
 - "How did it turn out?" rating + notes field
 - 🟡 3.11.1 — Affiliate cards ("Used in this recipe"), max 2, with "via Amazon" attribution
-- 🟢 3.11.2 — Disclosure line: "Affiliate links help keep Mesa ad-free"
+- 🟢 3.11.2 — Disclosure line below the cards, with the wording in 4.6 (shown only when cards are)
 
 ### 3.12 Cook Mode — Light (🟢)
-- Light variant passes contrast; reachable via system appearance / toggle
+- Light variant passes contrast; reachable via the Cook Mode toggle (3.4.6), and remembered for the next cook
 
 ---
 
 ## 4. Affiliate Implementation (🟢 + 🟡)
 
 - 🟢 4.1 — Amazon tag `cookwithmesa-20` present in affiliate link construction
-- 🟢 4.2 — Affiliate cards appear ONLY in Prep Mode and Post-Cook (and recipe detail "Tools" if built) — never in tab bar, never as interstitial
-- 🟢 4.3 — Max 2–4 items per surface
-- 🟢 4.4 — Card pattern: photo + name + price + "via Amazon"; NO star ratings
+- 🟢 4.2 — Affiliate cards appear ONLY on Recipe Detail ("Tools" section), Prep Mode and Post-Cook — never in the tab bar, never as an interstitial. (This supersedes §0.1's earlier "Prep Mode and Post-Cook only", which contradicted this line.)
+- 🟢 4.3 — Max 2 cards per surface (Recipe Detail, Prep Mode, Post-Cook)
+- 🟢 4.4 — Card pattern: category icon + product name + "via Amazon"; **NO price** (Amazon Associates doesn't allow a hardcoded or estimated price), NO star ratings. The stored `price` is kept but never rendered
 - 🟡 4.5 — Tap opens the partner link in a system web view / share sheet, not an invisible in-app webview
+- 🟢 4.6 — Recipe Detail, Prep Mode and Post-Cook each show, whenever affiliate cards are shown, exactly: "Mesa earns a commission on qualifying purchases. As an Amazon Associate, Mesa earns from qualifying purchases." Caption style, centered, Olive Dark (Sage on the Pine Post-Cook surface, where Olive Dark would be 1.45:1). One shared component and constant (`AffiliateDisclosure`, `AFFILIATE_DISCLOSURE`)
 
 ---
 
@@ -178,7 +189,7 @@ These were flagged "Missing" in the April report. The audit must explicitly conf
 - 🟡 5.4 — Clipboard auto-detect on Import — was MISSING
 - 🟡 5.5 — Haptic feedback on Prep checks + Cook step advance — was MISSING
 - 🟡 5.6 — Swipe-to-advance in Cook Mode — was MISSING
-- 🟡 5.7 — Auto light/dark in Cook Mode — was MISSING
+- 🟡 5.7 — Light/dark in Cook Mode — was MISSING. Superseded by decision: opens Pine dark, manual toggle remembered (3.4.6); it no longer follows the system
 - 🟢 5.8 — Dynamic Type support + Cook Mode text-size slider (M/L/XL)
 
 ---

@@ -19,9 +19,13 @@ import { recordClick, type ClickSource } from '../../data/clicks';
 import { colors, radii, shadows, spacing } from '../../theme';
 import { Text } from '../Text';
 
+// No price on the card, deliberately. Amazon Associates doesn't allow a
+// hardcoded or estimated price next to an Amazon link, and every price Mesa
+// has is one of those (the import model's estimate, or the curated table in
+// the Edge Function's tools.ts). The price still arrives with each tool (it is
+// stored locally and typed on RecipeDetail) but nothing renders it.
 export interface AffiliateCardProps {
   productName: string;
-  price: string;
   partner: string;
   theme?: 'light' | 'dark';
   // Click context — when all four are provided, the card handles its own
@@ -56,7 +60,6 @@ function getToolIcon(productName: string): LucideIcon {
 
 export function AffiliateCard({
   productName,
-  price,
   partner,
   theme = 'light',
   toolId,
@@ -95,7 +98,7 @@ export function AffiliateCard({
     <Pressable
       onPress={handlePress}
       accessibilityRole="button"
-      accessibilityLabel={`${productName}, ${price}, via ${partner}`}
+      accessibilityLabel={`${productName}, via ${partner}`}
       hitSlop={4}
       style={({ pressed }) => [
         styles.card,
@@ -120,9 +123,6 @@ export function AffiliateCard({
           numberOfLines={2}
         >
           {productName}
-        </Text>
-        <Text role="caption" color={isDark ? 'creamMuted' : 'oliveDark'}>
-          {price}
         </Text>
       </View>
 

@@ -15,6 +15,8 @@ export interface SettingRowProps {
   // For variant !== 'toggle'
   onPress?: () => void;
   valueText?: string;
+  /** Dims the row and ignores taps (list/card variants). */
+  disabled?: boolean;
   // For variant === 'toggle'
   value?: boolean;
   onValueChange?: (next: boolean) => void;
@@ -28,6 +30,7 @@ export function SettingRow({
   variant = 'list',
   value = false,
   valueText,
+  disabled = false,
   onValueChange,
 }: SettingRowProps) {
   const isCard = variant === 'card';
@@ -81,11 +84,14 @@ export function SettingRow({
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.base,
         isCard ? styles.card : styles.list,
         !isCard && !isLast && styles.listBorder,
+        disabled && { opacity: 0.4 },
         pressed && { opacity: 0.6 },
       ]}
     >

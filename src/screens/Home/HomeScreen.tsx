@@ -1,4 +1,4 @@
-import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -12,7 +12,7 @@ import {
   Utensils,
   type LucideProps,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CAPSULE_NAV_CLEARANCE } from '../../components/CapsuleNav';
@@ -20,14 +20,20 @@ import { EmptyState } from '../../components/EmptyState';
 import { RecipeImagePlaceholder } from '../../components/RecipeImagePlaceholder';
 import { Skeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
-import { useCookedRecipeIds, useHomeData, useRecipeTagIndex } from '../../data/hooks';
+import {
+  useCookedRecipeIds,
+  useHomeData,
+  useRecipeTagIndex,
+  useUserPreferences,
+} from '../../data/hooks';
 import { RECIPE_CATEGORY_LABELS, type RecipeListItem } from '../../data/recipes';
-import { MOCK_PROFILE_NAME } from '../../data/user';
+import { useGreetingTime } from '../../hooks/useGreetingTime';
 import {
   BANK_FILTER_LABELS,
   matchesBankFilter,
   type BankFilterKey,
 } from '../../lib/bankFilters';
+import { formatGreeting, nameInitial } from '../../lib/greeting';
 import { formatRelativeDate } from '../../lib/relativeDate';
 import type { MainStackParamList } from '../../navigation/types';
 import { colors, spacing } from '../../theme';
@@ -62,13 +68,6 @@ const BANK_TILES: {
   // Not a bookmark: that glyph is the Recipes tab icon right below.
   { key: 'neverCooked', icon: Sparkles, badge: colors.ink, iconColor: colors.oat },
 ];
-
-function getTimeGreeting(now: Date = new Date()): string {
-  const hour = now.getHours();
-  if (hour >= 5 && hour < 12) return 'Good morning';
-  if (hour >= 12 && hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
 
 function pluralRecipes(n: number): string {
   return `${n} ${n === 1 ? 'recipe' : 'recipes'}`;
@@ -110,9 +109,21 @@ export function HomeScreen() {
   const tagIndex = useRecipeTagIndex();
   const cookedIds = useCookedRecipeIds();
 
-  const firstName = MOCK_PROFILE_NAME.trim().split(/\s+/)[0] ?? '';
-  const greeting = firstName ? `${getTimeGreeting()}, ${firstName}` : getTimeGreeting();
-  const initial = firstName.charAt(0).toUpperCase();
+  // The name lives in preferences. Tabs stay mounted, so re-read it whenever
+  // Home regains focus (the user may have just edited it on Profile).
+  const { data: prefs, refresh: refreshPrefs } = useUserPreferences();
+  useFocusEffect(
+    useCallback(() => {
+      refreshPrefs();
+    }, [refreshPrefs]),
+  );
+  const displayName = prefs?.displayName ?? null;
+
+  // Refreshed on focus and every minute while focused, not read on each render
+  // (MESA-011: a stale "Good morning" at lunchtime).
+  const now = useGreetingTime(isFocused);
+  const greeting = useMemo(() => formatGreeting(now, displayName), [now, displayName]);
+  const initial = nameInitial(displayName);
 
   // Same predicates the Recipes screen filters with, so a tile's count is the
   // number of recipes the tap shows.
@@ -159,7 +170,14 @@ export function HomeScreen() {
           ]}
         >
           <View style={styles.greetingRow}>
-            <Text role="body" color="sage" style={styles.greeting} numberOfLines={1}>
+            {/* Hidden until preferences load, so a cold launch doesn't flash
+                the plain greeting and then add the name. */}
+            <Text
+              role="body"
+              color="sage"
+              style={prefs === null ? styles.greetingHidden : styles.greeting}
+              numberOfLines={1}
+            >
               {greeting}
             </Text>
             <Pressable
@@ -169,9 +187,13 @@ export function HomeScreen() {
               hitSlop={4}
               style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
             >
-              <Text role="body" color="pine" style={styles.avatarInitial} maxFontSizeMultiplier={1.2}>
-                {initial}
-              </Text>
+              {initial ? (
+                <Text role="body" color="pine" style={styles.avatarInitial} maxFontSizeMultiplier={1.2}>
+                  {initial}
+                </Text>
+              ) : prefs !== null ? (
+                <ChefHat size={18} color={colors.pine} strokeWidth={1.5} />
+              ) : null}
             </Pressable>
           </View>
 
@@ -416,6 +438,11 @@ const styles = StyleSheet.create({
   greeting: {
     flex: 1,
     ...font(14, '500', { lineHeight: 20 }),
+  },
+  greetingHidden: {
+    flex: 1,
+    ...font(14, '500', { lineHeight: 20 }),
+    opacity: 0,
   },
   avatar: {
     width: 36,

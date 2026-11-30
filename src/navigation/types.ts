@@ -27,6 +27,7 @@ export type MainStackParamList = {
   DietaryPreferences: undefined;
   SkillLevel: undefined;
   DefaultServingSize: undefined;
+  DisplayName: undefined;
 };
 
 export type TabsParamList = {

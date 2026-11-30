@@ -1,8 +1,9 @@
 import { useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { View } from 'react-native';
 import { startCook } from '../../data/cooks';
+import { getCookModeTheme, setCookModeTheme } from '../../data/preferences';
 import type { MainStackParamList } from '../../navigation/types';
 import { colors } from '../../theme';
 import { CookModeView, type CookModeTheme } from './CookModeView';
@@ -16,9 +17,34 @@ type Route = RouteProp<MainStackParamList, 'CookMode'>;
 
 export function CookModeScreen() {
   const route = useRoute<Route>();
-  const systemScheme = useColorScheme();
-  const [override, setOverride] = useState<CookModeTheme | null>(null);
+  // Cook Mode opens in Pine dark. The light/dark toggle is remembered (in
+  // preferences) and applies from the next cook on; the system appearance is
+  // deliberately not consulted. `themeLoaded` holds the first paint until the
+  // saved choice is read, so a user who picked light never sees a Pine flash.
+  const [theme, setTheme] = useState<CookModeTheme>('dark');
+  const [themeLoaded, setThemeLoaded] = useState(false);
   const [cookId, setCookId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCookModeTheme()
+      .then((saved) => {
+        if (!cancelled && saved) setTheme(saved);
+      })
+      .catch((e) => console.error('[cookmode] failed to load theme', e))
+      .finally(() => {
+        if (!cancelled) setThemeLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleToggleTheme = () => {
+    const next: CookModeTheme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    setCookModeTheme(next).catch((e) => console.error('[cookmode] failed to save theme', e));
+  };
 
   // Step-text size persists across sessions (a user who needs XL needs it every
   // time). Starts at 'M' and is replaced once the stored value loads.
@@ -53,9 +79,7 @@ export function CookModeScreen() {
     };
   }, [route.params.recipeId]);
 
-  const theme: CookModeTheme = override ?? (systemScheme === 'light' ? 'light' : 'dark');
-
-  if (!cookId) {
+  if (!cookId || !themeLoaded) {
     return <View style={{ flex: 1, backgroundColor: theme === 'dark' ? colors.pine : colors.cream }} />;
   }
 
@@ -66,7 +90,7 @@ export function CookModeScreen() {
       scale={route.params.scale ?? 1}
       theme={theme}
       cookId={cookId}
-      onToggleTheme={() => setOverride(theme === 'dark' ? 'light' : 'dark')}
+      onToggleTheme={handleToggleTheme}
       textSize={textSize}
       onSetTextSize={handleSetTextSize}
     />

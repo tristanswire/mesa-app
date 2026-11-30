@@ -41,6 +41,8 @@ export { FeatureCard } from './FeatureCard';
 export type { FeatureCardProps } from './FeatureCard';
 
 export { AffiliateCard } from './AffiliateCard';
+export { AffiliateDisclosure } from './AffiliateDisclosure';
+export type { AffiliateDisclosureProps } from './AffiliateDisclosure';
 export type { AffiliateCardProps } from './AffiliateCard';
 
 export { ClipboardBanner } from './ClipboardBanner';

@@ -155,5 +155,11 @@ export const userPreferences = sqliteTable('user_preferences', {
     .notNull()
     .default(true),
   measurementSystem: text('measurement_system').notNull().default('imperial'),
+  // Optional first name for the Home greeting and avatar. Null until the user
+  // adds one (onboarding or Profile); shown as a plain greeting when null.
+  displayName: text('display_name'),
+  // Cook Mode's remembered light/dark choice: 'dark' | 'light', validated in
+  // app. Null means never toggled, which Cook Mode treats as Pine dark.
+  cookModeTheme: text('cook_mode_theme'),
   syncedAt: text('synced_at'),
 });

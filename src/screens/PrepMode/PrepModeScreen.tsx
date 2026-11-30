@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AffiliateCard } from '../../components/AffiliateCard';
+import { AffiliateDisclosure } from '../../components/AffiliateDisclosure';
 import { Button } from '../../components/Button';
 import { IconButton } from '../../components/IconButton';
 import { PrepChecklistItem } from '../../components/PrepChecklistItem';
@@ -261,7 +262,6 @@ export function PrepModeScreen() {
                 <View key={tool.id} style={styles.toolCardWrap}>
                   <AffiliateCard
                     productName={tool.name}
-                    price={tool.price}
                     partner={tool.partner}
                     toolId={tool.id}
                     recipeId={recipe.id}
@@ -272,9 +272,7 @@ export function PrepModeScreen() {
               ))}
             </ScrollView>
             <View style={[styles.paddingH, styles.disclosureWrap]}>
-              <Text role="caption" color="oliveDark" align="center">
-                Affiliate links help keep Mesa ad-free.
-              </Text>
+              <AffiliateDisclosure />
             </View>
           </>
         )}

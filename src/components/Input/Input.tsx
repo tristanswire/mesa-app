@@ -5,6 +5,7 @@ import {
   View,
   type KeyboardTypeOptions,
   type ReturnKeyTypeOptions,
+  type TextInputProps,
 } from 'react-native';
 import type { LucideProps } from 'lucide-react-native';
 import { colors, radii, spacing, typography } from '../../theme';
@@ -19,6 +20,13 @@ export interface InputProps {
   autoFocus?: boolean;
   keyboardType?: KeyboardTypeOptions;
   returnKeyType?: ReturnKeyTypeOptions;
+  /** Hard cap on typed characters. */
+  maxLength?: number;
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+  autoCorrect?: boolean;
+  /** iOS autofill hint, e.g. 'givenName'. */
+  textContentType?: TextInputProps['textContentType'];
+  onSubmitEditing?: () => void;
   accessibilityLabel?: string;
   /** For callers that need to focus the field programmatically. */
   inputRef?: React.Ref<TextInput>;
@@ -32,6 +40,11 @@ export function Input({
   autoFocus,
   keyboardType,
   returnKeyType,
+  maxLength,
+  autoCapitalize,
+  autoCorrect,
+  textContentType,
+  onSubmitEditing,
   accessibilityLabel,
   inputRef,
 }: InputProps) {
@@ -54,6 +67,11 @@ export function Input({
         autoFocus={autoFocus}
         keyboardType={keyboardType}
         returnKeyType={returnKeyType}
+        maxLength={maxLength}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        textContentType={textContentType}
+        onSubmitEditing={onSubmitEditing}
         accessibilityLabel={accessibilityLabel}
         style={[
           styles.input,

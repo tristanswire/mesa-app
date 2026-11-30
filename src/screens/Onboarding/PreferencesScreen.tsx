@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components/Button';
+import { Input } from '../../components/Input';
 import { Pill } from '../../components/Pill';
 import { Text } from '../../components/Text';
 import {
@@ -12,6 +13,7 @@ import {
   type CookingFrequency,
   type SkillLevel,
 } from '../../data/preferences';
+import { MAX_DISPLAY_NAME_LENGTH, normalizeDisplayName } from '../../lib/greeting';
 import { colors, spacing } from '../../theme';
 import { ProgressDots } from './ProgressDots';
 
@@ -40,6 +42,7 @@ export function PreferencesScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
+  const [name, setName] = useState('');
   const [cookingFrequency, setCookingFrequency] = useState<string | null>(null);
   const [dietaryPrefs, setDietaryPrefs] = useState<string[]>([]);
   const [skillLevel, setSkillLevel] = useState<string | null>(null);
@@ -81,6 +84,8 @@ export function PreferencesScreen() {
         cookingFrequency: freq,
         dietaryPreferences: dietaryPrefs,
         skillLevel: skill,
+        // Optional: blank is dropped, and Home falls back to a plain greeting.
+        displayName: normalizeDisplayName(name),
       });
     } catch (e) {
       // Don't block the user on a write failure — they can re-edit later via Profile.
@@ -106,6 +111,7 @@ export function PreferencesScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: insets.bottom + spacing.xxl },
@@ -123,6 +129,25 @@ export function PreferencesScreen() {
         </View>
 
         <View style={{ height: spacing.xl }} />
+
+        {/* ── Name (optional) ──────────────────────────────────────────── */}
+        <View style={styles.paddingH}>
+          <Text role="body" style={styles.questionLabel}>What should we call you?</Text>
+          <View style={{ height: spacing.sm }} />
+          <Input
+            value={name}
+            onChangeText={setName}
+            placeholder="First name (optional)"
+            maxLength={MAX_DISPLAY_NAME_LENGTH}
+            autoCapitalize="words"
+            autoCorrect={false}
+            textContentType="givenName"
+            returnKeyType="done"
+            accessibilityLabel="Your first name, optional"
+          />
+        </View>
+
+        <View style={{ height: spacing.lg }} />
 
         {/* ── Q1: How often do you cook? ───────────────────────────────── */}
         <View style={styles.paddingH}>

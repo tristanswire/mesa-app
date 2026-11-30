@@ -31,8 +31,12 @@ export function PrepChecklistItem({
     }).start();
   }, [checked, crossoutOpacity]);
 
-  const handleToggle = async () => {
-    await Haptics.selectionAsync();
+  const handleToggle = () => {
+    // Checking off a task gets the "done" success haptic; unchecking is just a
+    // selection tick. Not awaited, so the toggle never waits on the haptic
+    // engine.
+    if (checked) void Haptics.selectionAsync();
+    else void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     onToggle();
   };
 

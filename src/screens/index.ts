@@ -6,6 +6,7 @@ export {
   DietaryPreferencesScreen,
   SkillLevelScreen,
   DefaultServingSizeScreen,
+  DisplayNameScreen,
 } from './Profile';
 export { RecipeDetailScreen } from './RecipeDetail';
 export { EditRecipeScreen } from './EditRecipe';

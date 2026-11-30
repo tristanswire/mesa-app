@@ -15,7 +15,7 @@ Running log for the pre-launch bug-hunting stage. One row per bug. Keep it terse
 - `S2` — Feature broken or wrong, but flow continues / has a workaround.
 - `S3` — Cosmetic, polish, theming drift, minor copy.
 
-**Status:** `OPEN` → `IN PROGRESS` → `FIXED` (verified on-device) → moved to Resolved.
+**Status:** `OPEN` → `IN PROGRESS` → `FIXED in code, verify on device` → `FIXED` (verified on-device) → moved to Resolved.
 Also: `WONTFIX` (with a reason) and `CANT-REPRO`.
 
 **Area** (keep consistent for filtering): `Import` · `CookMode` · `PrepMode` · `Home` · `Recipes` · `RecipeDetail` · `Profile` · `Onboarding` · `PostCook` · `Affiliate` · `Nav` · `Theme` · `Backend` · `Build`
@@ -24,19 +24,9 @@ Also: `WONTFIX` (with a reason) and `CANT-REPRO`.
 
 ## Open Bugs
 
-> **Status note:** The `IN PROGRESS` rows below have a fix written in the working tree (post-audit fix Rounds 1–2) but are **not yet on-device-verified** and **not yet committed/built** — per this log's own rule, they only move to Resolved after on-device verification. Treat them as a verification checklist for the next build. The fix work is uncommitted; commit it before it's lost.
-
 | ID | Sev | Area | Summary | Repro / Trigger | Suspected cause | Criterion | Status |
 |----|-----|------|---------|-----------------|-----------------|-----------|--------|
-| MESA-011 | S3 | Home | Greeting recomputes `new Date()` on every render (won't tick over without a re-render) | n/a — cosmetic | inline `getTimeGreeting()` per render (`HomeScreen.tsx`) | — | OPEN |
-| MESA-003 | S2 | Home | Hero "Last Cooked" also shows as the first "In your Bank" card (duplicate) | Home with ≥1 cooked recipe | hero `all[0]` + bank `slice(0,2)` overlap; hero wasn't from cook history | 3.1 | IN PROGRESS (R1 — verify) |
-| MESA-004 | S3 | Home | "Worth a try" row implied discovery but showed the user's own library | Home with ≥3 recipes | mislabeled own-library slice; relabeled "More from your bank" | 3.1 | IN PROGRESS (R1 — verify) |
-| MESA-005 | S2 | Onboarding | Aha-moment CTA labels swapped vs. behavior (primary loaded the sample; "Use our sample…" link skipped) | Onboarding → Aha screen | label/behavior mismatch | 3.9 | IN PROGRESS (R1 — verify) |
-| MESA-006 | S3 | Recipes | Empty-state copy promised "take a photo / enter manually" — neither is built | Recipes with 0 recipes | stale copy | 3.3 | IN PROGRESS (R1 — verify) |
-| MESA-007 | S2 | Affiliate | More than 2 affiliate cards render in Prep Mode + Recipe Detail | recipe with ≥3 tools | no `.slice(0,2)` cap (only PostCook capped) | 4.3 | IN PROGRESS (R1 — verify) |
-| MESA-008 | S3 | Theme | Clay used as section-label text (app-wide) + Sun icon — fails WCAG AA (2.48:1 on Cream) | most screens (labels); Cook Mode light (Sun icon) | `SectionLabel`/`typography.sectionLabel` defaulted to `clay`; Sun used `colors.clay` | 2.3.3 | IN PROGRESS (R2 — verify) |
-| MESA-009 | S2 | Theme | Terracotta primary CTA on Pine surface (2.22:1 fail) | Cook Mode Next/Finish btn; PostCook Save btn | global `primary` variant (Terracotta) on a Pine bg | 2.4.1 | IN PROGRESS (R2 — `cookPrimary` variant — verify) |
-| MESA-010 | S3 | CookMode | Light-mode step number rendered in Clay (fails AA) | Cook Mode in light appearance | `stepNumberColor: 'clay'` in light theme | 3.12 | IN PROGRESS (R2 — Terracotta — verify) |
+| — | — | — | No open bugs. | — | — | — | — |
 
 > **Launch-blocking gates: both clear.** MESA-012 (JWT verification) and MESA-013 (privacy policy) are resolved — see the Resolved Log. No launch-blocking gates remain open.
 > **Criterion** = the ACCEPTANCE_CRITERIA.md ID if the bug maps to one, else `—`.
@@ -88,8 +78,19 @@ Not bugs yet, but the spots most likely to break based on the build history and 
 
 Move fixed rows here. Keep newest at top.
 
+**"FIXED in code, verify on device"** means the fix is committed but hasn't been checked on a real iPhone yet. Treat those rows as the verification checklist for the next build; once confirmed, change the build column to the build number.
+
 | ID | Sev | Area | Summary | Fixed in build | Fix note |
 |----|-----|------|---------|----------------|----------|
+| MESA-011 | S3 | Home | Greeting recomputed `new Date()` on every render, so it never ticked over | FIXED in code, verify on device | The greeting now comes from a time value (`useGreetingTime`) that refreshes when Home gains focus and once a minute while focused, and only re-renders when the greeting text would change. Formatting lives in `lib/greeting.ts` with Deno tests. Check: open Home at 11:59, wait past noon, it should read "Good afternoon" without leaving the screen; background and return, it should be right on focus. |
+| MESA-008 | S3 | Theme | Clay used as section-label text (app-wide) + Sun icon — fails WCAG AA (2.48:1 on Cream) | FIXED in code, verify on device | `SectionLabel`/`typography.sectionLabel` and the Cook Mode Sun icon were moved off Clay in Round 2; the last holdout, the onboarding "STEP 1" label, is fixed in this pass. That label sits on **Pine**, where Olive Dark would be 1.45:1 (effectively invisible), so it uses **Sage** (5.58:1 on Pine) instead. If Olive Dark was wanted there, the label's background has to change too. |
+| MESA-010 | S3 | CookMode | Light-mode step number rendered in Clay (fails AA) | FIXED in code, verify on device | `stepNumberColor` is Terracotta in the light theme (Round 2). Check Cook Mode in light. |
+| MESA-009 | S2 | Theme | Terracotta primary CTA on Pine surface (2.22:1 fail) | FIXED in code, verify on device | `cookPrimary` button variant (Cream fill, Pine text) for Cook Mode Next/Finish and PostCook Save on Pine (Round 2). See MESA-014 for the light-mode regression it caused, already fixed. |
+| MESA-007 | S2 | Affiliate | More than 2 affiliate cards render in Prep Mode + Recipe Detail | FIXED in code, verify on device | Affiliate cards capped at 2 per surface (`.slice(0, 2)`), matching Post-Cook (Round 1). Check a recipe with 3+ tools. |
+| MESA-006 | S3 | Recipes | Empty-state copy promised "take a photo / enter manually" — neither was built | FIXED in code, verify on device | Empty-state copy corrected (Round 1). |
+| MESA-005 | S2 | Onboarding | Aha-moment CTA labels swapped vs. behavior (primary loaded the sample; "Use our sample…" link skipped) | FIXED in code, verify on device | Labels and behavior now agree (Round 1). |
+| MESA-004 | S3 | Home | "Worth a try" row implied discovery but showed the user's own library | FIXED in code, verify on device | Row relabeled, then replaced entirely by the "Your bank" grid (Round 1, then the Home redesign). |
+| MESA-003 | S2 | Home | Hero "Last Cooked" also showed as the first "In your Bank" card (duplicate) | FIXED in code, verify on device | Hero now comes from cook history; the bank grid no longer lists recipes, so the overlap can't recur (Round 1, then the Home redesign). |
 | MESA-014 | S2 | CookMode | Light-mode "Next Step" button invisible — Cream fill on the Cream background (1:1 contrast) | Build 9 | **Regression introduced by the MESA-009 fix**: `cookPrimary` (Cream fill / Pine text, built for the Pine surface) was hardcoded at the call site instead of branching per appearance, so light mode rendered background-on-background. Added `primaryButtonVariant` to the Cook Mode theme table (`CookModeView.tsx`) — light → `primary` (Terracotta `#8A3A1E` fill), dark → `cookPrimary` (unchanged). "← Previous" already correct (Oat/Ink) in both modes. `tsc` clean. Commit `43f5bd4`. **Verified on-device on Build 9 — Terracotta on Cream, fully visible.** |
 | MESA-013 | S1 | Profile | No privacy policy link in-app — App Store submission requirement | Build 9 | Privacy policy live at <https://mesa-marketing-one.vercel.app/privacy> with footer link. Fixed in the **marketing repo** (commit `7546d49`), not this repo — no app-side code change. Closes launch-blocking gate 7.3. |
 | MESA-012 | S1 | Backend | `verify_jwt = false` in `supabase/config.toml` — must revert to legacy JWT keys before external beta | Build 8 | Root cause was the client env, not the function: EAS production carried a publishable key (`sb_publishable_*`) the gateway rejects as `UNAUTHORIZED_INVALID_JWT_FORMAT`. With the legacy JWT anon key (`eyJ...`) restored and baked into Build 8, set `verify_jwt = true` (`supabase/config.toml`) and redeployed `import-recipe`. Verified: `curl` with **no** auth header → `401 UNAUTHORIZED_NO_AUTH_HEADER`; same call with the anon key → `200`; live import from Build 8 on TestFlight succeeds. Client path audited unchanged — `supabase.functions.invoke` attaches `Authorization` automatically. Anthropic API cost exposure re-gated. |

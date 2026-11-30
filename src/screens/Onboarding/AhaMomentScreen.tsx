@@ -295,7 +295,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 14,
     letterSpacing: 1,
-    color: colors.clay,
+    // MESA-008: was Clay (decorative-only, fails AA). This label sits on Pine,
+    // where Olive Dark would be 1.45:1; Sage is the muted-on-Pine token
+    // (5.58:1).
+    color: colors.sage,
     textTransform: 'uppercase',
     marginBottom: 4,
   },

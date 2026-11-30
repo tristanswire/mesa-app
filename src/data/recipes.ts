@@ -82,6 +82,8 @@ export type RecipeDetail = {
   tools: {
     id: string;
     name: string;
+    // Kept as stored, but not displayed: Amazon Associates doesn't allow a
+    // hardcoded or estimated price beside an Amazon link. See AffiliateCard.
     price: string;
     partner: string;
     affiliateUrl: string | null;

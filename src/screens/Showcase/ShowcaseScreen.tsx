@@ -266,9 +266,9 @@ export function ShowcaseScreen() {
         <Divider />
         <SectionLabel>AFFILIATE CARDS</SectionLabel>
         <SectionGap />
-        <AffiliateCard productName="Lodge 10.25-Inch Cast Iron Skillet" price="$34" partner="Amazon" onPress={() => {}} />
+        <AffiliateCard productName="Lodge 10.25-Inch Cast Iron Skillet" partner="Amazon" onPress={() => {}} />
         <View style={{ height: spacing.md }} />
-        <AffiliateCard productName="Microplane Premium Zester Grater" price="$18" partner="Sur La Table" onPress={() => {}} />
+        <AffiliateCard productName="Microplane Premium Zester Grater" partner="Sur La Table" onPress={() => {}} />
 
         <Divider />
         <SectionLabel>CLIPBOARD BANNER</SectionLabel>

@@ -1,10 +1,11 @@
 import * as Crypto from 'expo-crypto';
-import { FunctionsFetchError } from '@supabase/supabase-js';
+import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import { db } from '../db/client';
 import { ingredients, prepItems, recipes, recipeTags, steps, tools } from '../db/schema';
 import { supabase } from '../supabase/client';
 import type { ImportResponse, ParsedRecipe } from '../supabase/sharedTypes';
 import { and, eq, isNotNull } from 'drizzle-orm';
+import { serverErrorMessage } from '../lib/importErrors';
 import { sourceUrlKey } from '../lib/sourceUrl';
 import { normalizeCategory } from './recipes';
 import { getCurrentUserId } from './user';
@@ -24,6 +25,22 @@ type ImportPayload =
 
 /** Freeform text cap, mirroring the Edge Function's own limit. */
 export const MAX_MANUAL_TEXT_CHARS = 20_000;
+
+/**
+ * The user-facing message from an HTTP error response (400 / 413 / 429 / 503),
+ * read from the JSON body the Edge Function sends. Null when the status isn't
+ * one of those or the body can't be read, so the caller keeps its generic
+ * wording rather than showing something half-parsed.
+ */
+async function readServerErrorMessage(error: FunctionsHttpError): Promise<string | null> {
+  try {
+    const response = error.context as Response;
+    return serverErrorMessage(response.status, await response.json());
+  } catch {
+    // Not JSON, or the body was already consumed.
+    return null;
+  }
+}
 
 /**
  * Single invoke + response path shared by all three modes. Only the request
@@ -54,6 +71,12 @@ async function runImport(payload: ImportPayload, sourceUrl: string | null): Prom
           success: false,
           error: "Mesa's recipe service is temporarily unavailable. Please try again in a few minutes.",
         };
+      }
+      // The server answers rate limits, oversize requests and bad input with
+      // a message written for the user. Show it instead of the generic line.
+      if (error instanceof FunctionsHttpError) {
+        const message = await readServerErrorMessage(error);
+        if (message) return { success: false, error: message };
       }
       return {
         success: false,
