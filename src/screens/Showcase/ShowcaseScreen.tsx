@@ -273,7 +273,7 @@ export function ShowcaseScreen() {
         <Divider />
         <SectionLabel>CLIPBOARD BANNER</SectionLabel>
         <SectionGap />
-        <ClipboardBanner url="https://www.seriouseats.com/perfect-pan-seared-chicken-thighs" onImport={() => {}} onDismiss={() => {}} />
+        <ClipboardBanner onPaste={() => {}} onDismiss={() => {}} />
 
         <View style={{ height: spacing.huge }} />
       </ScrollView>

@@ -28,8 +28,9 @@ Deno.test('an unparseable duration is unknown, not zero', () => {
 const base = { id: 'r1', duration: '25 min', tag: null, category: null };
 const ctx = { tags: [] as string[], cookedIds: new Set<string>() };
 
-Deno.test('under 30 includes 30 exactly and excludes unknown times', () => {
-  assertEquals(matchesBankFilter('under30', { ...base, duration: '30 min' }, ctx), true);
+Deno.test('under 30 is strict, so a 30 min recipe is not "under", and unknown times are excluded', () => {
+  assertEquals(matchesBankFilter('under30', { ...base, duration: '29 min' }, ctx), true);
+  assertEquals(matchesBankFilter('under30', { ...base, duration: '30 min' }, ctx), false);
   assertEquals(matchesBankFilter('under30', { ...base, duration: '31 min' }, ctx), false);
   assertEquals(matchesBankFilter('under30', { ...base, duration: '' }, ctx), false);
 });

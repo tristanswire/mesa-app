@@ -181,7 +181,7 @@ function parseIngredients(value: any): ParsedIngredientWithId[] {
 
 function splitIngredient(text: string): ParsedIngredient {
   const amountMatch = text.match(
-    /^([\d¼-¾⅐-⅞\/\.\s]+(?:cups?|tbsps?|tbls?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|l|cloves?|sprigs?|sticks?|cans?|pinch(?:es)?|dashes?|slices?|pieces?|bunch(?:es)?|stalks?|heads?)?)\s+(.+)/i,
+    /^([\d¼-¾⅐-⅞\/\.\s]+(?:cups?|tbsps?|tbls?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|l|cloves?|sprigs?|sticks?|strips?|cans?|pinch(?:es)?|dashes?|slices?|pieces?|bunch(?:es)?|stalks?|heads?)?)\s+(.+)/i,
   );
 
   let amount = '';
@@ -362,7 +362,7 @@ function derivePrepItems(
   // 2) ingredient.prep → knife task. "1/4 cup butter, room temperature" gives
   // a temperature-prep task instead of a knife task.
   for (const ing of ingredients) {
-    const task = ingredientPrepToTask(ing.name, ing.prep);
+    const task = ingredientToPrepTask(ing.name, ing.prep);
     if (task) add(task);
   }
 
@@ -383,6 +383,27 @@ function derivePrepItems(
   }
 
   return items.slice(0, 8);
+}
+
+/**
+ * A prep task for one ingredient, from its prep field ("garlic" + "grated")
+ * or, when there's no prep field, from a knife verb leading the name
+ * ("shredded carrots", "finely chopped cilantro"), which many sites write
+ * instead of a trailing ", shredded".
+ */
+export function ingredientToPrepTask(name: string, prep: string | null): string | null {
+  const fromPrep = ingredientPrepToTask(name, prep);
+  if (fromPrep) return fromPrep;
+  if (prep) return null;
+  const lower = name.toLowerCase().trim().replace(MODIFIER_PREFIX, '');
+  for (const past of KNIFE_VERBS_PAST_KEYS) {
+    if (past === 'cut') continue; // "cut" leading a name is rarely a knife task ("cut flowers")
+    if (lower.startsWith(`${past} `)) {
+      const rest = lower.slice(past.length + 1).replace(/^(fresh|freshly)\s+/, '').trim();
+      if (rest) return `${KNIFE_VERB_PAST[past]} ${rest}`;
+    }
+  }
+  return null;
 }
 
 function ingredientPrepToTask(name: string, prep: string | null): string | null {

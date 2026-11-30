@@ -4,11 +4,13 @@ import { db } from '../db/client';
 import { ingredients, prepItems, recipes, recipeTags, steps, tools } from '../db/schema';
 import { supabase } from '../supabase/client';
 import type { ImportResponse, ParsedRecipe } from '../supabase/sharedTypes';
+import { and, eq, isNotNull } from 'drizzle-orm';
+import { sourceUrlKey } from '../lib/sourceUrl';
 import { normalizeCategory } from './recipes';
 import { getCurrentUserId } from './user';
 
 export type ImportResult =
-  | { success: true; recipeId: string }
+  | { success: true; recipeId: string; alreadySaved?: boolean }
   | { success: false; error: string };
 
 /**
@@ -67,7 +69,28 @@ async function runImport(payload: ImportPayload, sourceUrl: string | null): Prom
   }
 }
 
-export function importRecipeFromUrl(url: string): Promise<ImportResult> {
+/**
+ * The user's existing recipe for this page, if they already imported it.
+ * Compared by sourceUrlKey so "www.", a trailing slash, a #recipe jump link or
+ * tracking params don't sneak a duplicate past. Libraries are small, so the
+ * keys are compared in memory rather than stored.
+ */
+async function findImportedRecipe(url: string): Promise<string | null> {
+  const key = sourceUrlKey(url);
+  if (!key) return null;
+  const userId = await getCurrentUserId();
+  const rows = await db
+    .select({ id: recipes.id, sourceUrl: recipes.sourceUrl })
+    .from(recipes)
+    .where(and(eq(recipes.userId, userId), isNotNull(recipes.sourceUrl)));
+  return rows.find((r) => sourceUrlKey(r.sourceUrl) === key)?.id ?? null;
+}
+
+export async function importRecipeFromUrl(url: string): Promise<ImportResult> {
+  // Importing a page twice made two identical cards. Open the saved one
+  // instead (and skip the parse request entirely).
+  const existing = await findImportedRecipe(url).catch(() => null);
+  if (existing) return { success: true, recipeId: existing, alreadySaved: true };
   return runImport({ url }, url);
 }
 

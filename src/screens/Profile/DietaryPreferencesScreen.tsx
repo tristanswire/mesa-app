@@ -31,8 +31,9 @@ export function DietaryPreferencesScreen() {
   const handlePress = (value: string) => {
     void Haptics.selectionAsync();
     if (value === 'None') {
-      // Tapping None either clears everything or toggles None off
-      persist(selected.includes('None') ? [] : ['None']);
+      // None means "no restrictions", which is the empty list. Profile shows
+      // an empty list as "None", so this screen has to select None for it too.
+      persist([]);
       return;
     }
     // Any non-None selection: drop None, then toggle this value
@@ -60,7 +61,11 @@ export function DietaryPreferencesScreen() {
               <Pill
                 key={opt}
                 label={opt}
-                active={selected.includes(opt)}
+                active={
+                  opt === 'None'
+                    ? selected.length === 0 || selected.includes('None')
+                    : selected.includes(opt)
+                }
                 onPress={() => handlePress(opt)}
               />
             ))}

@@ -7,6 +7,8 @@ import { Text } from '../Text';
 
 export interface PrepChecklistItemProps {
   label: string;
+  /** How much of the ingredient the task covers ("4 cloves"), shown under the label. */
+  detail?: string;
   duration?: string;
   checked: boolean;
   onToggle: () => void;
@@ -14,6 +16,7 @@ export interface PrepChecklistItemProps {
 
 export function PrepChecklistItem({
   label,
+  detail,
   duration,
   checked,
   onToggle,
@@ -38,7 +41,7 @@ export function PrepChecklistItem({
       onPress={handleToggle}
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
-      accessibilityLabel={label}
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
       style={styles.row}
     >
       {/* Checkbox */}
@@ -65,6 +68,11 @@ export function PrepChecklistItem({
         >
           {label}
         </Text>
+        {detail ? (
+          <Text role="caption" color="oliveDark">
+            {detail}
+          </Text>
+        ) : null}
       </Animated.View>
 
       {/* Duration pill */}

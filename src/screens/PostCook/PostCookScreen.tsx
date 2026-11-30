@@ -108,11 +108,11 @@ export function PostCookScreen() {
   const insets = useSafeAreaInsets();
   const { recipeId, cookId } = route.params;
 
-  // System appearance only — Post-Cook has no in-screen toggle, and Cook Mode's
-  // manual override lives in that screen's state and doesn't survive the
-  // navigation here (see flags).
+  // Cook Mode's appearance when it was passed (including a manual light/dark
+  // switch), otherwise the system's. Post-Cook has no toggle of its own.
   const systemScheme = useColorScheme();
-  const tc = POST_COOK_THEMES[systemScheme === 'light' ? 'light' : 'dark'];
+  const tc =
+    POST_COOK_THEMES[route.params.theme ?? (systemScheme === 'light' ? 'light' : 'dark')];
 
   const { data: recipe, loading } = useRecipeDetail(recipeId);
 
@@ -248,8 +248,17 @@ export function PostCookScreen() {
     }
   };
 
-  const handleDismiss = () => {
-    // completeCook fires on unmount; rating/notes are not persisted on dismiss.
+  const handleDismiss = async () => {
+    // completeCook fires on unmount. A rating or note the user already entered
+    // is kept: closing with X used to discard it without a word.
+    if (hasUnsavedChanges) {
+      try {
+        await setCookRating(cookId, rating);
+        await setCookNotes(cookId, notes);
+      } catch (e) {
+        console.error('[postcook] save on dismiss failed', e);
+      }
+    }
     goHome();
   };
 
@@ -400,10 +409,12 @@ export function PostCookScreen() {
           </>
         )}
 
-        {/* ── Affiliate disclosure ───────────────────────────────────── */}
-        <Text role="caption" color={tc.secondaryColor} align="center">
-          Affiliate links help keep Mesa ad-free.
-        </Text>
+        {/* ── Affiliate disclosure ── only beside affiliate links ───── */}
+        {displayedTools.length > 0 && (
+          <Text role="caption" color={tc.secondaryColor} align="center">
+            Affiliate links help keep Mesa ad-free.
+          </Text>
+        )}
       </ScrollView>
 
       {/* ── Save CTA — appears only when there's something new to persist ── */}

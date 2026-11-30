@@ -5,6 +5,7 @@ import {
   CookModeScreen,
   DefaultServingSizeScreen,
   DietaryPreferencesScreen,
+  EditRecipeScreen,
   ImportScreen,
   ManualImportScreen,
   PostCookScreen,
@@ -41,6 +42,12 @@ export function MainNavigator() {
       <Stack.Screen
         name="Import"
         component={ImportScreen}
+        options={{ presentation: 'modal' }}
+      />
+      {/* Edit Recipe: a sheet, so Cancel / Save read as a form over the recipe */}
+      <Stack.Screen
+        name="EditRecipe"
+        component={EditRecipeScreen}
         options={{ presentation: 'modal' }}
       />
       {/* Pushed on top of the Import modal, so Back returns to the mode picker */}

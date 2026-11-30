@@ -2,12 +2,12 @@ import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import {
-  Bookmark,
   Cake,
   ChefHat,
   Clock,
   Search,
   Soup,
+  Sparkles,
   Sun,
   Utensils,
   type LucideProps,
@@ -59,7 +59,8 @@ const BANK_TILES: {
   { key: 'under30', icon: Clock, badge: colors.pine, iconColor: colors.oat },
   { key: 'dessert', icon: Cake, badge: colors.oat, iconColor: colors.terracotta },
   { key: 'sides', icon: Soup, badge: colors.olive, iconColor: colors.white },
-  { key: 'neverCooked', icon: Bookmark, badge: colors.ink, iconColor: colors.oat },
+  // Not a bookmark: that glyph is the Recipes tab icon right below.
+  { key: 'neverCooked', icon: Sparkles, badge: colors.ink, iconColor: colors.oat },
 ];
 
 function getTimeGreeting(now: Date = new Date()): string {
@@ -117,9 +118,10 @@ export function HomeScreen() {
   // number of recipes the tap shows.
   const counts = useMemo(() => {
     const result = {} as Record<BankFilterKey, number>;
-    for (const tile of BANK_TILES) {
-      result[tile.key] = recipes.filter((r) =>
-        matchesBankFilter(tile.key, r, { tags: tagIndex.get(r.id) ?? [], cookedIds }),
+    const keys = new Set<BankFilterKey>([...BANK_TILES.map((t) => t.key), ...HEADER_CHIPS]);
+    for (const key of keys) {
+      result[key] = recipes.filter((r) =>
+        matchesBankFilter(key, r, { tags: tagIndex.get(r.id) ?? [], cookedIds }),
       ).length;
     }
     return result;
@@ -199,7 +201,8 @@ export function HomeScreen() {
             style={styles.chipsScroll}
             contentContainerStyle={styles.chipsContent}
           >
-            {HEADER_CHIPS.map((key) => (
+            {/* Same rule as the tiles: no chip that leads to an empty list. */}
+            {(ready ? HEADER_CHIPS.filter((key) => counts[key] > 0) : HEADER_CHIPS).map((key) => (
               <Pressable
                 key={key}
                 onPress={() => openRecipes({ filter: key })}
@@ -253,7 +256,9 @@ export function HomeScreen() {
               </View>
               <View style={{ height: spacing.md }} />
               <View style={styles.grid}>
-                {BANK_TILES.map((tile) =>
+                {/* A tile with nothing behind it is a dead end, so empty
+                    categories stay off Home until they have a recipe. */}
+                {(ready ? BANK_TILES.filter((tile) => counts[tile.key] > 0) : BANK_TILES).map((tile) =>
                   ready ? (
                     <BankTile
                       key={tile.key}

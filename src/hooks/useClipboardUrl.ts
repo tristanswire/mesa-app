@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 // The Edge Function validates further and normalizes missing protocols.
 const URL_PATTERN = /^(https?:\/\/[^\s]+|[a-zA-Z0-9-]+\.[a-zA-Z]{2,}(\/[^\s]*)?)/;
 
-function extractUrl(text: string): string | null {
+export function extractUrl(text: string): string | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
   if (trimmed.length > 2000) return null;
@@ -15,38 +15,32 @@ function extractUrl(text: string): string | null {
 }
 
 /**
- * Read the iOS clipboard once on mount. Returns the detected URL or null.
- * Only call from screens where the user has explicitly indicated import intent
- * (e.g., the Import modal) — the read triggers iOS's "Pasted from..." toast.
+ * Whether the clipboard holds a link, checked without reading it.
+ *
+ * Reading the clipboard (getStringAsync) makes iOS show "Mesa would like to
+ * paste from…" every time the Import sheet opened. `hasUrlAsync` only asks
+ * whether a URL is there, which iOS answers without a prompt. The link itself
+ * is read by the system paste button in ClipboardBanner, which is also
+ * prompt-free because the user's tap is the permission.
  */
 export function useClipboardUrl() {
-  const [url, setUrl] = useState<string | null>(null);
+  const [hasUrl, setHasUrl] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
-  const read = useCallback(async () => {
+  const check = useCallback(async () => {
     try {
-      const hasContent = await Clipboard.hasStringAsync();
-      if (!hasContent) {
-        setUrl(null);
-        return;
-      }
-      const text = await Clipboard.getStringAsync();
-      setUrl(extractUrl(text));
+      setHasUrl(Clipboard.isPasteButtonAvailable && (await Clipboard.hasUrlAsync()));
     } catch (e) {
-      console.error('[useClipboardUrl] read failed:', e);
-      setUrl(null);
+      console.error('[useClipboardUrl] check failed:', e);
+      setHasUrl(false);
     } finally {
       setLoaded(true);
     }
   }, []);
 
   useEffect(() => {
-    // iOS 14+ shows a "Pasted from..." toast on every clipboard read.
-    // We read only when this hook mounts (i.e., Import modal opens), so the
-    // toast aligns with explicit user intent. No way to suppress it; this is
-    // an Apple privacy feature, not a permission we can request.
-    read();
-  }, [read]);
+    check();
+  }, [check]);
 
-  return { url, loaded, refresh: read };
+  return { hasUrl, loaded, refresh: check };
 }

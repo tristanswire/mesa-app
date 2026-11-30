@@ -117,8 +117,10 @@ export function RecipeCard({
 }
 
 const styles = StyleSheet.create({
+  // White, matching Home's cards: Oat cards on the Cream ground read as a
+  // second, flatter card style.
   card: {
-    backgroundColor: colors.oat,
+    backgroundColor: colors.white,
     overflow: 'hidden',
     ...shadows.card,
   },
@@ -129,8 +131,11 @@ const styles = StyleSheet.create({
   gridCard: {
     borderRadius: radii.md,
   },
+  // Oat behind the image so a photo still downloading shows a tinted frame
+  // rather than an empty white hole in the card.
   image: {
     overflow: 'hidden',
+    backgroundColor: colors.oat,
   },
   heroImage: {
     borderRadius: radii.md,

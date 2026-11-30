@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { MoreVertical, Sun } from 'lucide-react-native';
+import { Moon, Sun, Type, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -38,6 +38,7 @@ type CookTheme = {
   // fill (for Pine), `primary` is a Terracotta fill (for Cream). Picking per
   // theme keeps the button from rendering background-on-background.
   primaryButtonVariant: ButtonProps['variant'];
+  secondaryButtonVariant: ButtonProps['variant'];
   overflowTint: ColorToken;
   stepNumberColor: ColorToken;
   sectionLabelColor: ColorToken;
@@ -46,7 +47,6 @@ type CookTheme = {
   divider: string;
   chipTheme: 'dark' | 'light';
   dotInactive: string;
-  showSunIcon: boolean;
   // For the bottom fade gradient above the nav bar — must match `background`
   // in rgb so the gradient resolves transparent -> background cleanly.
   fadeColor: [string, string];
@@ -58,6 +58,7 @@ const THEMES: Record<'dark' | 'light', CookTheme> = {
     statusBarStyle: 'light',
     // Cream fill / Pine text — Terracotta fails contrast on Pine (2.22:1).
     primaryButtonVariant: 'cookPrimary',
+    secondaryButtonVariant: 'cookSecondary',
     overflowTint: 'cream',
     stepNumberColor: 'creamMuted',
     // Oat reads clearly on Pine; Olive Dark would be dark-on-dark.
@@ -67,7 +68,6 @@ const THEMES: Record<'dark' | 'light', CookTheme> = {
     divider: 'rgba(247, 242, 234, 0.2)',
     chipTheme: 'dark',
     dotInactive: 'rgba(247, 242, 234, 0.3)',
-    showSunIcon: false,
     fadeColor: ['rgba(54, 64, 50, 0)', 'rgba(54, 64, 50, 1)'],
   },
   light: {
@@ -76,6 +76,7 @@ const THEMES: Record<'dark' | 'light', CookTheme> = {
     // Terracotta fill — the app-wide primary CTA. `cookPrimary` here would be a
     // Cream fill on a Cream background, i.e. an invisible button.
     primaryButtonVariant: 'primary',
+    secondaryButtonVariant: 'secondary',
     overflowTint: 'oliveDark',
     // Terracotta passes AA on Cream (6.97:1) and anchors the step as brand accent.
     stepNumberColor: 'terracotta',
@@ -85,7 +86,6 @@ const THEMES: Record<'dark' | 'light', CookTheme> = {
     divider: 'rgba(31, 28, 25, 0.1)',
     chipTheme: 'light',
     dotInactive: 'rgba(31, 28, 25, 0.2)',
-    showSunIcon: true,
     fadeColor: ['rgba(247, 242, 234, 0)', 'rgba(247, 242, 234, 1)'],
   },
 };
@@ -146,27 +146,20 @@ export function CookModeView({
       `Text size: ${COOK_TEXT_SIZE_LABELS[size]}${textSize === size ? '  ✓' : ''}`;
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        options: [
-          'Cancel',
-          theme === 'dark' ? 'Switch to light' : 'Switch to dark',
-          sizeLabel('M'),
-          sizeLabel('L'),
-          sizeLabel('XL'),
-          'Exit cook mode',
-        ],
+        // Light/dark and exit are their own buttons in the top bar now; this
+        // sheet is only text size.
+        options: ['Cancel', sizeLabel('M'), sizeLabel('L'), sizeLabel('XL')],
         cancelButtonIndex: 0,
-        destructiveButtonIndex: 5,
+        title: 'Text size',
         userInterfaceStyle: theme,
       },
       (buttonIndex) => {
-        if (buttonIndex === 1) onToggleTheme?.();
-        else if (buttonIndex === 2) onSetTextSize('M');
-        else if (buttonIndex === 3) onSetTextSize('L');
-        else if (buttonIndex === 4) onSetTextSize('XL');
-        else if (buttonIndex === 5) navigation.goBack();
+        if (buttonIndex === 1) onSetTextSize('M');
+        else if (buttonIndex === 2) onSetTextSize('L');
+        else if (buttonIndex === 3) onSetTextSize('XL');
       },
     );
-  }, [theme, onToggleTheme, navigation, textSize, onSetTextSize]);
+  }, [theme, textSize, onSetTextSize]);
 
   const [stepIndex, setStepIndex] = useState(initialStepIndex);
   const { width: screenWidth } = useWindowDimensions();
@@ -312,7 +305,7 @@ export function CookModeView({
         // push, not replace: Cook Mode stays mounted under PostCook so its back
         // chevron / swipe-back returns here at the last step with timers, text
         // size, theme, and scale intact. Finishing PostCook resets to Home.
-        navigation.push('PostCook', { recipeId: recipe.id, cookId, scale });
+        navigation.push('PostCook', { recipeId: recipe.id, cookId, scale, theme });
       } else {
         try {
           await completeCook(cookId);
@@ -379,18 +372,34 @@ export function CookModeView({
       <StatusBar style={tc.statusBarStyle} />
 
       {/* ── Top bar ──────────────────────────────────────────────────── */}
-      <View style={[styles.topBar, { paddingTop: insets.top + spacing.base }]}>
-        <SectionLabel color={tc.sectionLabelColor}>{`STEP ${stepIndex + 1} OF ${steps.length}`}</SectionLabel>
-        <View style={styles.topBarRight}>
-          {tc.showSunIcon && (
-            <Sun size={16} color={colors.pine} strokeWidth={1.5} />
-          )}
+      <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
+        {/* Exit, visible. It used to be the last item in the overflow menu. */}
+        <View style={styles.topBarSide}>
           <IconButton
-            icon={MoreVertical}
+            icon={X}
+            tint={tc.overflowTint}
+            size="md"
+            onPress={() => navigation.goBack()}
+            accessibilityLabel="Exit cook mode"
+          />
+        </View>
+        <SectionLabel color={tc.sectionLabelColor}>{`STEP ${stepIndex + 1} OF ${steps.length}`}</SectionLabel>
+        <View style={[styles.topBarSide, styles.topBarRight]}>
+          {/* A real toggle. The old sun was decoration that only showed in
+              light mode, and switching lived in the menu. */}
+          <IconButton
+            icon={theme === 'dark' ? Sun : Moon}
+            tint={tc.overflowTint}
+            size="md"
+            onPress={() => onToggleTheme?.()}
+            accessibilityLabel={theme === 'dark' ? 'Switch to light' : 'Switch to dark'}
+          />
+          <IconButton
+            icon={Type}
             tint={tc.overflowTint}
             size="md"
             onPress={showOverflow}
-            accessibilityLabel="Cooking options"
+            accessibilityLabel="Text size"
           />
         </View>
       </View>
@@ -476,7 +485,7 @@ export function CookModeView({
         <View style={styles.navRow}>
           <View style={styles.navBtn}>
             <Button
-              variant="secondary"
+              variant={tc.secondaryButtonVariant}
               label="← Previous"
               onPress={handlePrev}
               disabled={isFirstStep}
@@ -504,13 +513,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.base,
+    paddingHorizontal: spacing.sm,
+    paddingBottom: spacing.sm,
   },
-  topBarRight: {
+  // Equal-width sides so the step counter stays centred.
+  topBarSide: {
+    width: 96,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+  },
+  topBarRight: {
+    justifyContent: 'flex-end',
   },
   // ── Content ─────────────────────────────────────────────────────────
   contentWrap: {

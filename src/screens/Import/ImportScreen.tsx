@@ -2,12 +2,10 @@ import { CommonActions, useNavigation, useRoute } from '@react-navigation/native
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
-import { Camera, ChevronLeft, Link, Pencil, X } from 'lucide-react-native';
+import { Camera, Images, Link, Pencil, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
-  ActionSheetIOS,
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,7 +22,7 @@ import {
   importRecipeFromUrl,
   type ImportResult,
 } from '../../data/import';
-import { useClipboardUrl } from '../../hooks/useClipboardUrl';
+import { extractUrl, useClipboardUrl } from '../../hooks/useClipboardUrl';
 import { captureRecipePhoto, type PhotoSource } from '../../lib/photoImport';
 import type { MainStackParamList } from '../../navigation/types';
 import { colors, radii, spacing } from '../../theme';
@@ -50,9 +48,9 @@ export function ImportScreen() {
   // advice for a photo that came back unreadable.
   const [importError, setImportError] = useState<{ message: string; hint: string } | null>(null);
 
-  const { url: clipboardUrl, loaded: clipboardLoaded } = useClipboardUrl();
+  const { hasUrl: clipboardHasUrl, loaded: clipboardLoaded } = useClipboardUrl();
   const showBanner =
-    clipboardLoaded && !!clipboardUrl && !bannerDismissed && !isImporting && !importError;
+    clipboardLoaded && clipboardHasUrl && !bannerDismissed && !isImporting && !importError;
 
   /**
    * Shared landing for every import mode: same loading state, same error
@@ -106,29 +104,6 @@ export function ImportScreen() {
     );
   };
 
-  const showPhotoOptions = () => {
-    if (isImporting) return;
-    // iOS-only app (see app.json), so the native sheet is the right affordance.
-    // Guarded anyway so a future Android target degrades to the library picker
-    // rather than silently doing nothing.
-    if (Platform.OS !== 'ios') {
-      void handlePhoto('library');
-      return;
-    }
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        options: ['Cancel', 'Take Photo', 'Choose from Library'],
-        cancelButtonIndex: 0,
-        title: 'Import from a photo',
-        message: 'Photograph a cookbook page or recipe card.',
-      },
-      (buttonIndex) => {
-        if (buttonIndex === 1) void handlePhoto('camera');
-        else if (buttonIndex === 2) void handlePhoto('library');
-      },
-    );
-  };
-
   return (
     <>
       <StatusBar style="dark" />
@@ -144,15 +119,19 @@ export function ImportScreen() {
           {/* ── Header row ───────────────────────────────────────────── */}
           <View style={styles.header}>
             <View style={styles.headerSide}>
+              {/* Spacer balancing the close button so the title centers. */}
+            </View>
+            <Text role="body" style={styles.headerTitle}>Import a Recipe</Text>
+            <View style={styles.headerSide}>
+              {/* A sheet closes; it doesn't go "back". X on the trailing side
+                  is the iOS sheet convention. */}
               <IconButton
-                icon={ChevronLeft}
+                icon={X}
                 onPress={() => navigation.goBack()}
                 accessibilityLabel="Close import"
                 size="md"
               />
             </View>
-            <Text role="body" style={styles.headerTitle}>Import a Recipe</Text>
-            <View style={styles.headerSide} />
           </View>
 
           {/* ── Subheadline ──────────────────────────────────────────── */}
@@ -162,11 +141,22 @@ export function ImportScreen() {
           </Text>
 
           {/* ── Clipboard banner ─────────────────────────────────────── */}
-          {showBanner && clipboardUrl && (
+          {showBanner && (
             <View style={[styles.paddingH, { marginTop: spacing.lg }]}>
               <ClipboardBanner
-                url={clipboardUrl}
-                onImport={() => handleImport(clipboardUrl)}
+                onPaste={(text) => {
+                  const pasted = extractUrl(text);
+                  setBannerDismissed(true);
+                  if (pasted) {
+                    setUrl(pasted);
+                    void handleImport(pasted);
+                  } else {
+                    setImportError({
+                      message: "That doesn't look like a link.",
+                      hint: 'Copy the recipe page address and try again.',
+                    });
+                  }
+                }}
                 onDismiss={() => setBannerDismissed(true)}
               />
             </View>
@@ -226,13 +216,29 @@ export function ImportScreen() {
 
           {/* ── Photo + manual entry ─────────────────────────────────── */}
           <View style={[styles.paddingH, { marginTop: spacing.lg }]}>
-            <Button
-              variant="secondary"
-              icon={Camera}
-              label="Take a Photo"
-              onPress={showPhotoOptions}
-              disabled={isImporting}
-            />
+            {/* Two buttons, not one "Take a Photo" hiding the library in an
+                action sheet: cookbook shots and screenshots usually already
+                live in Photos. */}
+            <View style={styles.photoRow}>
+              <View style={styles.photoButton}>
+                <Button
+                  variant="secondary"
+                  icon={Camera}
+                  label="Camera"
+                  onPress={() => void handlePhoto('camera')}
+                  disabled={isImporting}
+                />
+              </View>
+              <View style={styles.photoButton}>
+                <Button
+                  variant="secondary"
+                  icon={Images}
+                  label="Photos"
+                  onPress={() => void handlePhoto('library')}
+                  disabled={isImporting}
+                />
+              </View>
+            </View>
             <View style={{ height: spacing.md }} />
             <Button
               variant="secondary"
@@ -245,7 +251,7 @@ export function ImportScreen() {
 
           {/* ── Supported sites footer ───────────────────────────────── */}
           <View style={{ height: spacing.xxl }} />
-          <Text role="caption" color="terracotta" align="center">
+          <Text role="caption" color="oliveDark" align="center">
             Mesa supports most recipe sites.
           </Text>
         </ScrollView>
@@ -292,6 +298,13 @@ const styles = StyleSheet.create({
   },
   subheadline: {
     paddingHorizontal: spacing.lg,
+  },
+  photoRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  photoButton: {
+    flex: 1,
   },
   dividerRow: {
     flexDirection: 'row',

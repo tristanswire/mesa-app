@@ -10,6 +10,7 @@ import {
 } from './preferences';
 import {
   getRecipe,
+  resolveCategory,
   searchRecipeIds,
   type RecipeDetail,
   type RecipeListItem,
@@ -43,8 +44,15 @@ export function useRecipesList() {
 
   const { data } = useLiveQuery(query, [userId]);
 
+  // Normalised here, not at each consumer: Home's counts, the Recipes filters
+  // and the card labels all read this list, and they must agree.
+  const items = useMemo<RecipeListItem[]>(
+    () => (data ?? []).map((r) => ({ ...r, category: resolveCategory(r.category, r.tag) })),
+    [data],
+  );
+
   return {
-    data: (data ?? []) as RecipeListItem[],
+    data: items,
     ready: userId !== null && data !== undefined,
   };
 }
@@ -53,6 +61,9 @@ export function useRecipeDetail(id: string | undefined) {
   const [data, setData] = useState<RecipeDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  // Bumped by reload() to refetch after an edit elsewhere (Edit Recipe).
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     if (!id) {
@@ -60,7 +71,9 @@ export function useRecipeDetail(id: string | undefined) {
       return;
     }
     let cancelled = false;
-    setLoading(true);
+    // Only the first load shows the skeleton; a refetch keeps the current
+    // content up and swaps it in place.
+    if (version === 0) setLoading(true);
     getRecipe(id)
       .then((result) => {
         if (cancelled) return;
@@ -78,9 +91,9 @@ export function useRecipeDetail(id: string | undefined) {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, version]);
 
-  return { data, loading, error };
+  return { data, loading, error, reload };
 }
 
 type HomeData = {

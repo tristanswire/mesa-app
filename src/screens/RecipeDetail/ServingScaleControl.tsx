@@ -1,15 +1,24 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { SectionLabel } from '../../components/SectionLabel';
+import { formatQuantity } from '../../lib/units';
 import { Text } from '../../components/Text';
 import { colors, radii, spacing } from '../../theme';
 
-/** Fixed presets. 1x is the reset. */
+/**
+ * Fixed presets, smallest to largest. 1x is the reset. Doubling is the scale
+ * home cooks reach for most (feeding a crowd, batch cooking), so it sits
+ * beside halving; quartering is a stepper job.
+ */
 const PRESETS: ReadonlyArray<{ label: string; factor: number; a11y: string }> = [
-  { label: '1×', factor: 1, a11y: 'Original servings' },
   { label: '½×', factor: 0.5, a11y: 'Half the servings' },
-  { label: '¼×', factor: 0.25, a11y: 'Quarter the servings' },
+  { label: '1×', factor: 1, a11y: 'Original servings' },
+  { label: '2×', factor: 2, a11y: 'Double the servings' },
 ];
+
+/** "6", "1½": a preset can land on a fraction (½× of 3). */
+function servingsText(n: number): string {
+  return formatQuantity(n);
+}
 
 const MIN_SERVINGS = 1;
 const MAX_SERVINGS = 24;
@@ -51,7 +60,14 @@ export function ServingScaleControl({ baseServings, scale, onChange }: ServingSc
           onPress={() => step(-1)}
           accessibilityLabel="Fewer servings"
         />
-        <SectionLabel>SERVINGS</SectionLabel>
+        {/* The count itself, between − and +. The stepper used to show only
+            the word SERVINGS, so the number it changed was elsewhere. */}
+        <Text
+          role="body"
+          style={styles.count}
+        >
+          {servingsText(base * scale)} {Math.abs(base * scale - 1) < 1e-9 ? 'serving' : 'servings'}
+        </Text>
         <StepperButton
           glyph="+"
           disabled={atMax}
@@ -136,8 +152,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   stepperButton: {
-    width: 30,
-    height: 30,
+    width: 36,
+    height: 36,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -145,6 +161,13 @@ const styles = StyleSheet.create({
   },
   stepperButtonDisabled: {
     opacity: 0.5,
+  },
+  count: {
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    fontSize: 15,
+    minWidth: 92,
+    textAlign: 'center',
   },
   stepperGlyph: {
     lineHeight: 20,

@@ -56,7 +56,10 @@ export const BANK_SHORTCUT_FILTERS: readonly BankFilterKey[] = [
   'neverCooked',
 ];
 
-const UNDER_30_MAX_MINUTES = 30;
+// Strictly under: "30 min" is the most common duration sites publish, so an
+// inclusive bound swept most of a library into "Under 30 min" and the tile
+// stopped narrowing anything. Matches the import's "under 30 min" time bucket.
+const UNDER_30_LIMIT_MINUTES = 30;
 
 /**
  * Minutes in an import-style duration ("30 min", "1 hr 20 min", "1 hour",
@@ -89,7 +92,7 @@ export function matchesBankFilter(
   switch (key) {
     case 'under30': {
       const minutes = parseDurationMinutes(recipe.duration);
-      return minutes !== null && minutes <= UNDER_30_MAX_MINUTES;
+      return minutes !== null && minutes < UNDER_30_LIMIT_MINUTES;
     }
     case 'weeknight':
       return (

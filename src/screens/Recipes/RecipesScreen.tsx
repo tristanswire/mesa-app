@@ -4,7 +4,15 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Bookmark, ChevronRight, Link, Search } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CAPSULE_NAV_CLEARANCE } from '../../components/CapsuleNav';
 import { EmptyState } from '../../components/EmptyState';
@@ -44,6 +52,9 @@ type Route = RouteProp<TabsParamList, 'Recipes'>;
 // top of it. `recipe.tag` is only read through the Weeknight rule.
 type FilterValue = 'All' | RecipeCategory;
 
+const SPACER = { __spacer: true } as const;
+type GridItem = RecipeListItem | typeof SPACER;
+
 function asTintKey(value: string | null): 'terracotta' | 'olive' | undefined {
   return value === 'terracotta' || value === 'olive' ? value : undefined;
 }
@@ -64,6 +75,12 @@ type HeaderProps = {
   /** False while a filter applied from Home is in effect. */
   showAddCard: boolean;
   onAddPress: () => void;
+  /**
+   * Changes each time Home applies a filter. The row scrolls the selected pill
+   * into view only then; a pill tapped in the row is already on screen, and
+   * moving the row under the user's finger would be disorienting.
+   */
+  revealRequest: number | null;
 };
 
 // Import entry point for the Recipes screen (the other is the capsule nav's
@@ -103,7 +120,31 @@ function ScreenHeader({
   searchRef,
   showAddCard,
   onAddPress,
+  revealRequest,
 }: HeaderProps) {
+  // Pill x-offsets, so a filter applied from Home (which may sit far right in
+  // the row) is scrolled into view instead of being selected off-screen.
+  const pillRowRef = useRef<ScrollView>(null);
+  const pillX = useRef(new Map<string, number>());
+  const activeKey = shortcut ?? activeFilter;
+  const pendingReveal = useRef(false);
+  useEffect(() => {
+    if (revealRequest === null) return;
+    const x = activeKey === 'All' ? 0 : pillX.current.get(activeKey);
+    if (x === undefined) {
+      // Not laid out yet; trackPill scrolls once it is.
+      pendingReveal.current = true;
+      return;
+    }
+    pillRowRef.current?.scrollTo({ x: Math.max(0, x - spacing.lg), animated: true });
+  }, [revealRequest]); // activeKey is read fresh; only a new Home request scrolls
+  const trackPill = (key: string) => (e: LayoutChangeEvent) => {
+    pillX.current.set(key, e.nativeEvent.layout.x);
+    if (pendingReveal.current && key === activeKey) {
+      pendingReveal.current = false;
+      pillRowRef.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - spacing.lg), animated: false });
+    }
+  };
   return (
     <View>
       <Text role="display">My Recipes</Text>
@@ -125,6 +166,7 @@ function ScreenHeader({
       <View style={{ height: spacing.base }} />
       {/* Full-bleed: negative margin escapes listContent paddingHorizontal */}
       <ScrollView
+        ref={pillRowRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         style={styles.pillsScroll}
@@ -137,20 +179,22 @@ function ScreenHeader({
           onPress={() => onFilterPress('All')}
         />
         {BANK_SHORTCUT_FILTERS.map((key) => (
-          <Pill
-            key={key}
-            label={BANK_FILTER_LABELS[key]}
-            active={shortcut === key}
-            onPress={() => onShortcutPress(key)}
-          />
+          <View key={key} onLayout={trackPill(key)}>
+            <Pill
+              label={BANK_FILTER_LABELS[key]}
+              active={shortcut === key}
+              onPress={() => onShortcutPress(key)}
+            />
+          </View>
         ))}
         {RECIPE_CATEGORIES.map((category) => (
-          <Pill
-            key={category}
-            label={RECIPE_CATEGORY_LABELS[category]}
-            active={activeFilter === category}
-            onPress={() => onFilterPress(category)}
-          />
+          <View key={category} onLayout={trackPill(category)}>
+            <Pill
+              label={RECIPE_CATEGORY_LABELS[category]}
+              active={activeFilter === category}
+              onPress={() => onFilterPress(category)}
+            />
+          </View>
         ))}
       </ScrollView>
 
@@ -268,6 +312,15 @@ export function RecipesScreen() {
     setShortcut((current) => (current === key ? null : key));
   };
 
+  // One action for the "nothing matches" state: back to the whole library.
+  const clearFilters = async () => {
+    await Haptics.selectionAsync();
+    setActiveFilter('All');
+    setShortcut(null);
+    setActiveTag(null);
+    setSearchQuery('');
+  };
+
   // Tapping the active tag clears it, so the row needs no reset pill.
   const handleTagPress = async (tag: string) => {
     await Haptics.selectionAsync();
@@ -318,7 +371,15 @@ export function RecipesScreen() {
   const showEmptyState = ready && recipes.length === 0;
   const showNoMatches = ready && recipes.length > 0 && filteredRecipes.length === 0;
 
-  const renderItem = ({ item }: { item: RecipeListItem }) => (
+  // An odd count leaves the last card alone in its row, where flex: 1 would
+  // stretch it full width. A blank spacer keeps it at half.
+  const gridData: GridItem[] =
+    filteredRecipes.length % 2 === 1 ? [...filteredRecipes, SPACER] : filteredRecipes;
+
+  const renderItem = ({ item }: { item: GridItem }) =>
+    '__spacer' in item ? (
+      <View style={styles.cardItem} />
+    ) : (
     <View style={styles.cardItem}>
       <RecipeCard
         variant="grid"
@@ -333,7 +394,7 @@ export function RecipesScreen() {
         }
       />
     </View>
-  );
+    );
 
   return (
     <>
@@ -363,6 +424,7 @@ export function RecipesScreen() {
               searchRef={searchRef}
               showAddCard={!filteredFromHome}
               onAddPress={() => navigation.navigate('Import')}
+              revealRequest={filteredFromHome ? (request ?? null) : null}
             />
             <GridSkeleton />
           </ScrollView>
@@ -393,6 +455,7 @@ export function RecipesScreen() {
                 // Empty library: the empty state below carries the import CTA.
                 showAddCard={false}
                 onAddPress={() => navigation.navigate('Import')}
+                revealRequest={null}
               />
               <EmptyState
                 icon={Bookmark}
@@ -405,9 +468,9 @@ export function RecipesScreen() {
           </View>
         ) : (
           <FlatList
-            data={filteredRecipes}
+            data={gridData}
             numColumns={2}
-            keyExtractor={(item) => item.id}
+            keyExtractor={(item) => ('__spacer' in item ? '__spacer__' : item.id)}
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={
               <ScreenHeader
@@ -423,6 +486,7 @@ export function RecipesScreen() {
                 searchRef={searchRef}
                 showAddCard={!filteredFromHome}
                 onAddPress={() => navigation.navigate('Import')}
+                revealRequest={filteredFromHome ? (request ?? null) : null}
               />
             }
             ListEmptyComponent={
@@ -433,6 +497,15 @@ export function RecipesScreen() {
                       ? 'No recipes match that search.'
                       : 'No recipes match this filter.'}
                   </Text>
+                  <View style={{ height: spacing.md }} />
+                  <Pressable
+                    onPress={clearFilters}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.clearButton, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text role="body" color="terracotta" style={styles.clearLabel}>Show all recipes</Text>
+                  </Pressable>
                 </View>
               ) : null
             }
@@ -447,6 +520,10 @@ export function RecipesScreen() {
             ]}
           />
         )}
+        {/* Opaque strip under the status bar: the header scrolls away with
+            the list, and without this the pills and cards slid straight
+            under the clock and the Dynamic Island. */}
+        <View pointerEvents="none" style={[styles.statusBackdrop, { height: insets.top }]} />
       </View>
     </>
   );
@@ -516,6 +593,22 @@ const styles = StyleSheet.create({
   cardItem: {
     flex: 1,
     marginBottom: spacing.md,
+  },
+  statusBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: colors.cream,
+  },
+  clearButton: {
+    minHeight: 44,
+    paddingHorizontal: spacing.base,
+    justifyContent: 'center',
+  },
+  clearLabel: {
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
   },
   noMatchesBlock: {
     paddingVertical: spacing.xxl,

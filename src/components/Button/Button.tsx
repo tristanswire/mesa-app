@@ -10,7 +10,9 @@ type LucideIcon = React.ComponentType<LucideProps>;
 export interface ButtonProps {
   // `cookPrimary` is the primary CTA on the Pine cook surface — a Cream fill with
   // Pine text. The global `primary` (Terracotta) fails contrast on Pine (2.22:1).
-  variant: 'primary' | 'secondary' | 'cookPrimary';
+  // `cookSecondary` is its quiet partner on Pine: outlined, so Previous no
+  // longer matches the primary's light fill and Finish reads as the action.
+  variant: 'primary' | 'secondary' | 'cookPrimary' | 'cookSecondary';
   label: string;
   onPress: () => void;
   disabled?: boolean;
@@ -41,9 +43,17 @@ export function Button({
       ? colors.terracotta
       : variant === 'cookPrimary'
         ? colors.cream
-        : colors.oat;
+        : variant === 'cookSecondary'
+          ? 'transparent'
+          : colors.oat;
   const textColor =
-    variant === 'primary' ? 'cream' : variant === 'cookPrimary' ? 'pine' : 'ink';
+    variant === 'primary'
+      ? 'cream'
+      : variant === 'cookPrimary'
+        ? 'pine'
+        : variant === 'cookSecondary'
+          ? 'cream'
+          : 'ink';
 
   return (
     <Pressable
@@ -54,6 +64,7 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         { backgroundColor: bg },
+        variant === 'cookSecondary' && styles.outlined,
         fullWidth && styles.fullWidth,
         pressed && styles.pressed,
         disabled && styles.disabled,
@@ -82,6 +93,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  outlined: {
+    borderWidth: 1,
+    borderColor: 'rgba(247, 242, 234, 0.4)',
   },
   fullWidth: {
     alignSelf: 'stretch',

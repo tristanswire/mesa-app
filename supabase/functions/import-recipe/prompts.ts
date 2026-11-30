@@ -25,6 +25,7 @@ Step segments concatenate to the full instruction:
 - {"type":"text","content":" until fragrant."}
 
 Each step's "ingredients" array: [{"id":"ing-1","display":"2 tbsp olive oil"}]
+It also lists ingredients the step uses without naming them ("heat the oil", "combine all of the dressing ingredients"): add those to the array with no segment, when the reference is clear.
 
 CHIP DISPLAY RULES (critical):
 - Each ingredient chip "display" must be SHORT — max 25 characters
@@ -145,6 +146,7 @@ ANNOTATION RULES:
 4. If a step contains an ingredient that's NOT in the ingredients list (e.g., "salt and pepper to taste" when neither is itemized), leave it as plain text — do not invent ingredient ids.
 5. If a single ingredient appears multiple times in a step, give each occurrence its own segment but they may share the same ingredientId.
 6. Preserve all narrative and connective text in {type:"text"} segments — do NOT shorten, paraphrase, or omit text from the original step.
+7. A step can use ingredients without naming them: "heat the oil", "combine all of the dressing ingredients", "add the spices". Work out which listed ingredients the step means from the recipe as a whole (which ingredients belong to the dressing, which oil is used for cooking) and add each to that step's "ingredients" array WITHOUT adding a segment for it, so the original text is unchanged. Only do this when the reference is clear; skip it when it could mean more than one ingredient.
 
 OUTPUT ONLY the JSON object. The first character must be {.`;
 
@@ -195,6 +197,7 @@ Step segments concatenate to the full instruction:
 - {"type":"text","content":" until fragrant."}
 
 Each step's "ingredients" array: [{"id":"ing-1","display":"2 tbsp olive oil"}]
+It also lists ingredients the step uses without naming them ("heat the oil", "combine all of the dressing ingredients"): add those to the array with no segment, when the reference is clear.
 
 CHIP DISPLAY RULES (critical):
 - Each ingredient chip "display" must be SHORT — max 25 characters

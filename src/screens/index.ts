@@ -8,6 +8,7 @@ export {
   DefaultServingSizeScreen,
 } from './Profile';
 export { RecipeDetailScreen } from './RecipeDetail';
+export { EditRecipeScreen } from './EditRecipe';
 export { PrepModeScreen } from './PrepMode';
 export { CookModeScreen } from './CookMode';
 export { PostCookScreen } from './PostCook';

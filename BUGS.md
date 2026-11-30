@@ -95,3 +95,23 @@ Move fixed rows here. Keep newest at top.
 | MESA-012 | S1 | Backend | `verify_jwt = false` in `supabase/config.toml` — must revert to legacy JWT keys before external beta | Build 8 | Root cause was the client env, not the function: EAS production carried a publishable key (`sb_publishable_*`) the gateway rejects as `UNAUTHORIZED_INVALID_JWT_FORMAT`. With the legacy JWT anon key (`eyJ...`) restored and baked into Build 8, set `verify_jwt = true` (`supabase/config.toml`) and redeployed `import-recipe`. Verified: `curl` with **no** auth header → `401 UNAUTHORIZED_NO_AUTH_HEADER`; same call with the anon key → `200`; live import from Build 8 on TestFlight succeeds. Client path audited unchanged — `supabase.functions.invoke` attaches `Authorization` automatically. Anthropic API cost exposure re-gated. |
 | MESA-002 | S2 | Nav | Component Showcase (dev gallery) reachable in shipping build | Build 8 | Gated the Profile entry point behind `__DEV__` so it renders in dev builds only. Route left registered in `MainNavigator` (unreachable with no entry point and no deep link). `tsc` clean. **Verified on the Build 8 release/TestFlight build — the Showcase link is absent.** |
 | MESA-001 | S2 | Build | Watch-list claimed a "Round 3a-anim" added Reanimated for a swipe **slide** transition + a "Babel plugin must stay LAST" requirement — none of that exists | doc (this edit) | Verified: no `react-native-reanimated` in `package.json`, `node_modules`, or `babel.config.js`; no such commit. Round 3a swipe is gesture-handler-only with an **instant** (not slide) transition. Corrected the watch-list entry. Risk if left: someone "restores" a Reanimated Babel plugin with no Reanimated installed → broken build (would've been S1), or wastes time chasing a slide-transition bug that can't exist. **Superseded by Round 3a-anim** — Reanimated 4 and the slide transition were subsequently built for real; this row describes the state as of the doc fix only. See the current watch-list entry. |
+
+---
+
+## Oct 29 UI/UX audit fixes (Simulator-verified, not yet on device)
+
+Fixed in the working tree on `post-audit-fixes`. Typecheck clean, 170 unit tests pass.
+
+- **Data:** Home category counts read legacy `tag` as well as `category` (`lib/categories.ts`), so Breakfast/Dessert/Sides match the cards and filters. Profile "Recipes" now counts the library (was distinct cooked recipes). "Under 30 min" is strict (< 30).
+- **Import:** no paste-permission prompt on open (`hasUrlAsync` + system paste button). Duplicate URLs open the saved recipe instead of importing twice (`lib/sourceUrl.ts`). Sheet uses ✕; Camera and Photos are separate buttons.
+- **Edit Recipe:** new screen (⋯ menu): title, time, servings, ingredients (edit, reorder, add, remove).
+- **Layout:** opaque status-bar strip on Recipes/Profile; Recipe Detail has a full-width title, compact bar after scroll, pinned Start Prep/Cooking, all ingredients shown, drawn bullets, no leading-space indent.
+- **Recipes:** odd counts keep the last card half width; Home filters scroll their pill into view; "Show all recipes" on empty filter; white cards.
+- **Scaling:** stepper shows the count; presets are ½× / 1× / 2×.
+- **Prep:** "Chop strips bacon" → "Chop bacon"; tasks show amounts; leading knife verbs ("shredded carrots") create tasks; banner inset.
+- **Cook Mode:** punctuation sticks to chips; visible ✕ exit; moon/sun toggle; text-size button; outlined Previous on Pine; "Last step" copy; unnamed step ingredients shown as "You'll need" chips (needs Edge Function deploy + re-import).
+- **Post-Cook:** keeps Cook Mode's dark/light; ✕ saves an entered rating/note; affiliate line only with links.
+- **Profile:** initial avatar; "Cooked" replaces "0 Collections"; Dietary "None" selected when empty; Privacy policy row; app version.
+- **Home:** empty tiles and chips hidden; "Never cooked" uses a sparkle icon.
+
+Server changes in `supabase/functions/import-recipe` (prep tasks from names, "strips" unit, implied step ingredients) take effect after `supabase functions deploy import-recipe`.

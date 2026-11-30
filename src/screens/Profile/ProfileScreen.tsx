@@ -1,7 +1,7 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
-import { User } from 'lucide-react-native';
 import React, { useCallback } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { SectionLabel } from '../../components/SectionLabel';
 import { SettingRow } from '../../components/SettingRow';
 import { Skeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
-import { useProfileStats, useUserPreferences } from '../../data/hooks';
+import { useProfileStats, useRecipesList, useUserPreferences } from '../../data/hooks';
 import {
   setShowRatingPrompt,
   setTimerSoundEnabled,
@@ -18,14 +18,13 @@ import {
   type SkillLevel,
 } from '../../data/preferences';
 import { MOCK_PROFILE_NAME } from '../../data/user';
-import { SUPPORT_EMAIL } from '../../lib/constants';
+import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from '../../lib/constants';
 import type { MainStackParamList } from '../../navigation/types';
 import { colors, radii, spacing } from '../../theme';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 
 // Profile name + tagline are still mocked — Phase 3.10 will pull from auth/profile.
-// Collections is hardcoded to 0 until the feature ships (Phase 4 deferred).
 const PROFILE_HEADER = {
   name: MOCK_PROFILE_NAME,
   tagline: 'Home cook',
@@ -47,6 +46,11 @@ export function ProfileScreen() {
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
   const stats = useProfileStats();
+  // Library size, from the same list Home's "N recipes" reads, so the two
+  // screens can't disagree. (The old "Recipes" stat counted distinct recipes
+  // cooked, which read as the library size and showed 3 beside Home's 9.)
+  const { data: library, ready: libraryReady } = useRecipesList();
+  const initial = PROFILE_HEADER.name.trim().charAt(0).toUpperCase();
   const { data: prefs, refresh: refreshPrefs } = useUserPreferences();
 
   // Refresh prefs whenever Profile regains focus — covers returning from any
@@ -80,8 +84,9 @@ export function ProfileScreen() {
       >
         {/* ── Profile header ───────────────────────────────────────── */}
         <View style={styles.headerBlock}>
+          {/* Initial, matching the avatar on Home's header. */}
           <View style={styles.avatar}>
-            <User size={32} color={colors.oliveDark} strokeWidth={1.5} />
+            <Text role="headline" color="pine" style={styles.avatarInitial}>{initial}</Text>
           </View>
           <View style={{ height: spacing.md }} />
           <Text role="headline" align="center">{PROFILE_HEADER.name}</Text>
@@ -93,9 +98,9 @@ export function ProfileScreen() {
         <View style={{ height: spacing.xl }} />
         <View style={styles.statsContainer}>
           <View style={styles.statCol}>
-            {stats.ready ? (
+            {libraryReady ? (
               <Text role="headline" align="center" style={styles.statNumber}>
-                {String(stats.uniqueRecipes)}
+                {String(library.length)}
               </Text>
             ) : (
               <View style={styles.statSkeleton}>
@@ -110,14 +115,15 @@ export function ProfileScreen() {
           <View style={styles.statCol}>
             {stats.ready ? (
               <Text role="headline" align="center" style={styles.statNumber}>
-                0
+                {String(stats.uniqueRecipes)}
               </Text>
             ) : (
               <View style={styles.statSkeleton}>
                 <Skeleton height={28} width={40} />
               </View>
             )}
-            <Text role="caption" color="oliveDark" align="center">Collections</Text>
+            {/* Was a hardcoded "0 Collections" for a feature that doesn't exist. */}
+            <Text role="caption" color="oliveDark" align="center">Cooked</Text>
           </View>
 
           <View style={styles.statDivider} />
@@ -207,9 +213,25 @@ export function ProfileScreen() {
                 console.error('[profile] failed to open mail composer', e),
               );
             }}
+          />
+          <SettingRow
+            label="Privacy policy"
+            onPress={() => {
+              Linking.openURL(PRIVACY_POLICY_URL).catch((e) =>
+                console.error('[profile] failed to open privacy policy', e),
+              );
+            }}
             isLast
           />
         </View>
+
+        {/* App version, for support emails and TestFlight feedback. */}
+        <View style={{ height: spacing.lg }} />
+        <Text role="caption" color="oliveDark" align="center">
+          {`Mesa ${Constants.expoConfig?.version ?? ''}${
+            Constants.expoConfig?.ios?.buildNumber ? ` (${Constants.expoConfig.ios.buildNumber})` : ''
+          }`}
+        </Text>
 
         {/* ── Debug links — dev builds only; route stays registered ── */}
         {__DEV__ && (
@@ -224,6 +246,8 @@ export function ProfileScreen() {
           </>
         )}
       </ScrollView>
+      {/* Keeps the name and stats from scrolling under the clock. */}
+      <View pointerEvents="none" style={[styles.statusBackdrop, { height: insets.top }]} />
     </>
   );
 }
@@ -231,6 +255,13 @@ export function ProfileScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: colors.cream,
+  },
+  statusBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     backgroundColor: colors.cream,
   },
   scrollContent: {
@@ -243,6 +274,10 @@ const styles = StyleSheet.create({
   headerBlock: {
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
+  },
+  avatarInitial: {
+    fontFamily: 'Inter_700Bold',
+    fontWeight: '700',
   },
   avatar: {
     width: 64,

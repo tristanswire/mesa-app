@@ -15,7 +15,8 @@ import { SectionLabel } from '../../components/SectionLabel';
 import { Text } from '../../components/Text';
 import { useRecipeDetail } from '../../data/hooks';
 import { getUserPreferences, type MeasurementSystem } from '../../data/preferences';
-import { convertTemperatures, scaleAmount } from '../../lib/units';
+import { describePrepItem, impliedPrepTasks } from '../../lib/prepLabel';
+import { convertAmount, convertTemperatures, scaleAmount } from '../../lib/units';
 import type { MainStackParamList } from '../../navigation/types';
 import { colors, radii, shadows, spacing } from '../../theme';
 
@@ -72,7 +73,16 @@ export function PrepModeScreen() {
     return <View style={{ flex: 1, backgroundColor: colors.cream }} />;
   }
 
-  const prepItems = recipe.prepItems;
+  // Stored tasks plus any the ingredient names imply ("shredded carrots") that
+  // older imports missed. Implied ones aren't persisted; their check state
+  // lives in this screen like the rest.
+  const prepItems = [
+    ...recipe.prepItems,
+    ...impliedPrepTasks(
+      recipe.ingredients,
+      recipe.prepItems.map((p) => p.label),
+    ).map((label, i) => ({ id: `implied-${i}`, label, duration: null, defaultChecked: false })),
+  ];
   // Max 2 affiliate cards per surface (matches PostCook).
   const tools = recipe.tools.slice(0, 2);
   const hasNoPrep = prepItems.length === 0;
@@ -177,7 +187,7 @@ export function PrepModeScreen() {
         <View style={{ height: spacing.lg }} />
 
         {/* ── Callout card ───────────────────────────────────────────── */}
-        <View style={[styles.callout, styles.paddingH]}>
+        <View style={styles.callout}>
           <View style={styles.calloutIcon}>
             <Flame size={28} color={colors.terracotta} strokeWidth={1.5} />
           </View>
@@ -212,15 +222,24 @@ export function PrepModeScreen() {
           <View style={styles.paddingH}>
             <SectionLabel>KITCHEN PREP</SectionLabel>
             <View style={{ height: spacing.md }} />
-            {prepItems.map((item) => (
+            {prepItems.map((item) => {
+              // Clean the label ("Chop strips bacon" → "Chop bacon") and pull
+              // the amount from the ingredient it acts on, scaled like the rest
+              // of the flow.
+              const display = describePrepItem(item.label, recipe.ingredients);
+              return (
               <PrepChecklistItem
                 key={item.id}
-                label={convertTemperatures(scaleAmount(item.label, scale), system)}
+                label={convertTemperatures(scaleAmount(display.label, scale), system)}
+                detail={
+                  display.amount ? convertAmount(scaleAmount(display.amount, scale), system) : undefined
+                }
                 duration={item.duration ?? undefined}
                 checked={!!checkedItems[item.id]}
                 onToggle={() => handleToggle(item.id)}
               />
-            ))}
+              );
+            })}
           </View>
         )}
 
@@ -321,7 +340,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   // ── Callout ─────────────────────────────────────────────────────────
+  // Inset card, aligned with the checklist below it. It used to take the list
+  // gutter as padding, which ran the Oat fill edge to edge.
   callout: {
+    marginHorizontal: spacing.lg,
     backgroundColor: colors.oat,
     borderRadius: radii.md,
     padding: spacing.md,

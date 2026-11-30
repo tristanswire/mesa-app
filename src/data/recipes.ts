@@ -30,37 +30,21 @@ import {
 } from '../db/typeguards';
 import { getCurrentUserId } from './user';
 
-// User-assignable meal category. Stored as plain text in SQLite (no enum), with
-// validation enforced on writes via the RECIPE_CATEGORIES set below. Nullable
-// — a recipe with no category set just doesn't appear when filtering by one.
-export type RecipeCategory =
-  | 'breakfast'
-  | 'lunch'
-  | 'dinner'
-  | 'dessert'
-  | 'snack'
-  | 'drink'
-  | 'side'
-  | 'appetizer'
-  | 'other';
-
-export const RECIPE_CATEGORIES: readonly RecipeCategory[] = [
-  'breakfast', 'lunch', 'dinner', 'dessert', 'snack', 'drink', 'side', 'appetizer', 'other',
-] as const;
-
-const RECIPE_CATEGORY_SET = new Set<string>(RECIPE_CATEGORIES);
-
-export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
-  breakfast: 'Breakfast',
-  lunch: 'Lunch',
-  dinner: 'Dinner',
-  dessert: 'Dessert',
-  snack: 'Snack',
-  drink: 'Drink',
-  side: 'Side',
-  appetizer: 'Appetizer',
-  other: 'Other',
-};
+// Category vocabulary and the read-side resolution live in lib/categories so
+// they can be unit-tested without a database.
+export {
+  RECIPE_CATEGORIES,
+  RECIPE_CATEGORY_LABELS,
+  normalizeCategory,
+  resolveCategory,
+  type RecipeCategory,
+} from '../lib/categories';
+import {
+  RECIPE_CATEGORY_SET,
+  normalizeCategory,
+  resolveCategory,
+  type RecipeCategory,
+} from '../lib/categories';
 
 export type RecipeListItem = {
   id: string;
@@ -120,17 +104,7 @@ export async function listRecipes(): Promise<RecipeListItem[]> {
     .where(eq(recipes.userId, userId))
     .orderBy(desc(recipes.updatedAt));
 
-  return rows.map((r) => ({ ...r, category: normalizeCategory(r.category) }));
-}
-
-// Coerce any string into a valid RecipeCategory or null. Use this on every
-// untrusted input (LLM responses, legacy DB rows, deeplinks) before persisting
-// so a bad value can't reach the schema. Lowercased so "Breakfast" / "BREAKFAST"
-// from a noisy AI response both resolve.
-export function normalizeCategory(value: string | null | undefined): RecipeCategory | null {
-  if (!value) return null;
-  const lower = value.toLowerCase();
-  return RECIPE_CATEGORY_SET.has(lower) ? (lower as RecipeCategory) : null;
+  return rows.map((r) => ({ ...r, category: resolveCategory(r.category, r.tag) }));
 }
 
 export async function setRecipeCategory(
@@ -145,6 +119,75 @@ export async function setRecipeCategory(
     .update(recipes)
     .set({ category, updatedAt: new Date().toISOString() })
     .where(and(eq(recipes.id, recipeId), eq(recipes.userId, userId)));
+}
+
+export type RecipeEdits = {
+  title: string;
+  duration: string;
+  servings: number;
+  /** The full list in display order. `id` is absent for a line added in the editor. */
+  ingredients: { id?: string; amount: string; name: string; prep: string | null }[];
+};
+
+/**
+ * Save the user's corrections to an imported recipe: title, time, servings
+ * and the ingredient list (reworded, reordered, added, removed). One
+ * transaction, so a failure can't leave half the list rewritten.
+ *
+ * Steps are untouched. Their inline chips carry their own display text, so an
+ * ingredient renamed here keeps its old wording inside the step until the
+ * step itself is re-imported.
+ */
+export async function updateRecipe(recipeId: string, edits: RecipeEdits): Promise<void> {
+  const userId = await getCurrentUserId();
+  const owned = await db
+    .select({ id: recipes.id })
+    .from(recipes)
+    .where(and(eq(recipes.id, recipeId), eq(recipes.userId, userId)));
+  if (owned.length === 0) throw new Error('[recipes] cannot edit a recipe you do not own');
+
+  const title = edits.title.trim();
+  if (!title) throw new Error('[recipes] title is required');
+  const servings = Math.max(1, Math.round(edits.servings));
+  const lines = edits.ingredients
+    .map((ing) => ({ ...ing, amount: ing.amount.trim(), name: ing.name.trim(), prep: ing.prep?.trim() || null }))
+    .filter((ing) => ing.name.length > 0);
+
+  const existing = await db
+    .select({ id: ingredients.id })
+    .from(ingredients)
+    .where(eq(ingredients.recipeId, recipeId));
+  const keep = new Set(lines.map((l) => l.id).filter((id): id is string => !!id));
+  const stamp = Date.now();
+
+  db.transaction((tx) => {
+    tx.update(recipes)
+      .set({ title, duration: edits.duration.trim(), servings, updatedAt: new Date().toISOString() })
+      .where(and(eq(recipes.id, recipeId), eq(recipes.userId, userId)))
+      .run();
+    for (const row of existing) {
+      if (!keep.has(row.id)) tx.delete(ingredients).where(eq(ingredients.id, row.id)).run();
+    }
+    lines.forEach((line, orderIndex) => {
+      if (line.id && existing.some((row) => row.id === line.id)) {
+        tx.update(ingredients)
+          .set({ amount: line.amount, name: line.name, prep: line.prep, orderIndex })
+          .where(eq(ingredients.id, line.id))
+          .run();
+      } else {
+        tx.insert(ingredients)
+          .values({
+            id: `${recipeId}_ing_e${stamp}_${orderIndex}`,
+            recipeId,
+            amount: line.amount,
+            name: line.name,
+            prep: line.prep,
+            orderIndex,
+          })
+          .run();
+      }
+    });
+  });
 }
 
 /**
@@ -259,7 +302,7 @@ export async function getRecipe(id: string): Promise<RecipeDetail | null> {
     duration: result.duration,
     servings: result.servings,
     tag: result.tag,
-    category: normalizeCategory(result.category),
+    category: resolveCategory(result.category, result.tag),
     tags: result.recipeTags.map((t) => t.tag),
     tintKey: result.tintKey as 'terracotta' | 'olive' | null,
     imageUrl: result.imageUrl,

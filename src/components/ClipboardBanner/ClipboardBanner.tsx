@@ -1,49 +1,58 @@
+import { ClipboardPasteButton, type PasteEventPayload } from 'expo-clipboard';
+import { Link } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Link } from 'lucide-react-native';
 import { colors, radii, spacing } from '../../theme';
-import { Button } from '../Button';
 import { Text } from '../Text';
 
 export interface ClipboardBannerProps {
-  url: string;
-  onImport: () => void;
+  /** Called with whatever text the system paste button hands back. */
+  onPaste: (text: string) => void;
   onDismiss?: () => void;
 }
 
-export function ClipboardBanner({ url, onImport, onDismiss }: ClipboardBannerProps) {
+/**
+ * "There's a link on your clipboard" prompt for the Import sheet.
+ *
+ * The paste action is the system UIPasteControl, not our own button: it is
+ * the only way to read the clipboard without iOS asking permission, because
+ * the user's tap on it is the permission. The banner can't show the URL in
+ * advance for the same reason (that would be a read).
+ */
+export function ClipboardBanner({ onPaste, onDismiss }: ClipboardBannerProps) {
+  const handlePaste = (data: PasteEventPayload) => {
+    if (data.type === 'text' && data.text) onPaste(data.text);
+  };
+
   return (
     <View style={styles.banner}>
-      {/* Link icon */}
       <Link size={20} color={colors.oliveDark} strokeWidth={1.5} />
 
-      {/* Text stack */}
       <View style={styles.textStack}>
         <Text role="body" style={styles.title}>
-          Link detected
+          Link on your clipboard
         </Text>
-        <Text role="caption" numberOfLines={1} style={styles.url}>
-          {url}
+        <Text role="caption" numberOfLines={1}>
+          Paste it to import.
         </Text>
       </View>
 
-      {/* Import button — compact */}
       <View style={styles.actions}>
-        <Pressable
-          onPress={onImport}
-          accessibilityRole="button"
-          accessibilityLabel="Import link"
-          style={({ pressed }) => [styles.importBtn, pressed && styles.importBtnPressed]}
-        >
-          <Text role="caption" color="cream" style={styles.importLabel}>
-            Import
-          </Text>
-        </Pressable>
+        <ClipboardPasteButton
+          onPress={handlePaste}
+          acceptedContentTypes={['url', 'plain-text']}
+          displayMode="labelOnly"
+          cornerStyle="capsule"
+          backgroundColor={colors.terracotta}
+          foregroundColor={colors.white}
+          style={styles.pasteButton}
+        />
         {onDismiss && (
           <Pressable
             onPress={onDismiss}
             accessibilityRole="button"
             accessibilityLabel="Dismiss link banner"
+            hitSlop={8}
             style={styles.dismissBtn}
           >
             <Text role="caption" color="oliveDark">✕</Text>
@@ -73,26 +82,16 @@ const styles = StyleSheet.create({
   title: {
     fontWeight: '600',
   },
-  url: {
-    // Caption style, but slightly muted
-  },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
     flexShrink: 0,
   },
-  importBtn: {
-    backgroundColor: colors.terracotta,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.sm,
-  },
-  importBtnPressed: {
-    opacity: 0.8,
-  },
-  importLabel: {
-    fontWeight: '600',
+  // UIPasteControl sizes its label to the frame it is given.
+  pasteButton: {
+    width: 88,
+    height: 36,
   },
   dismissBtn: {
     padding: spacing.xs,
