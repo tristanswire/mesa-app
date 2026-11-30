@@ -1,18 +1,16 @@
 import { serve } from 'https://deno.land/std@0.208.0/http/server.ts';
 import Anthropic from 'npm:@anthropic-ai/sdk@0.32.0';
-import type { ImportRequest, ImportResponse, ParsedRecipe, VisionMediaType } from './types.ts';
+import type { ImportResponse, ParsedRecipe, VisionMediaType } from './types.ts';
 import { PHOTO_MEDIA_TYPES, VISION_MEDIA_TYPES } from './types.ts';
 import { parseJsonLd } from './jsonld.ts';
 import type { PartialRecipe } from './jsonld.ts';
 import { annotateRecipe, buildFallbackRecipe } from './annotate.ts';
 import { MAX_TEXT_CHARS, parseImageWithAI, parseTextWithAI, parseWithAI } from './parse.ts';
 import { downloadAndStoreImage } from './image.ts';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+import { clientIp, corsHeadersFor, parseDeviceId, readJsonBody } from './http.ts';
+import { readCapped, safeFetch, UnsafeUrlError } from './net.ts';
+import { evaluateRateLimit } from './rateLimit.ts';
+import { getUsageCounts, recordUsage } from './usage.ts';
 
 function normalizeUrl(input: string): string | null {
   const trimmed = input.trim();
@@ -44,126 +42,121 @@ const BROWSER_HEADERS: Record<string, string> = {
 };
 
 const FETCH_TIMEOUT_MS = 15_000;
+/** Recipe pages are read up to 3 MB; JSON-LD sits in <head>, so a prefix is enough. */
+const MAX_HTML_BYTES = 3 * 1024 * 1024;
 
-type FetchOutcome =
-  | { ok: true; response: Response }
-  | { ok: false; timedOut: true }
-  | { ok: false; timedOut: false; status: number };
+/**
+ * The one message for every way a page fetch can fail — blocked target,
+ * timeout, DNS failure, any HTTP status. Distinct messages per failure would
+ * let a caller use this function to probe hosts and ports; the detail goes to
+ * the server log only.
+ */
+const FETCH_FAILED =
+  "We couldn't load that page. Check the link and try again, or paste the recipe text into manual entry.";
 
-async function fetchOnce(url: string): Promise<Response> {
+/**
+ * One attempt: SSRF-checked fetch with manual redirects, then a streamed read
+ * that stops at 3 MB. The timeout covers the body read as well as the connect.
+ * Returns the HTML, or null after logging why.
+ */
+async function fetchPageOnce(url: string, attempt: number): Promise<string | null | 'blocked'> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    return await fetch(url, { headers: BROWSER_HEADERS, signal: controller.signal });
+    const { response, url: finalUrl } = await safeFetch(url, {
+      headers: BROWSER_HEADERS,
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      console.log(`[import-recipe] fetch attempt ${attempt}: HTTP ${response.status} from ${finalUrl}`);
+      return null;
+    }
+    const { bytes, truncated } = await readCapped(response.body, MAX_HTML_BYTES, 'truncate');
+    if (truncated) console.log(`[import-recipe] page truncated at ${MAX_HTML_BYTES} bytes: ${finalUrl}`);
+    return new TextDecoder().decode(bytes);
+  } catch (e) {
+    if (e instanceof UnsafeUrlError) {
+      console.warn(`[import-recipe] fetch blocked: ${e.message} (${url})`);
+      return 'blocked';
+    }
+    console.error(`[import-recipe] fetch attempt ${attempt} failed (${url}):`, e);
+    return null;
   } finally {
     clearTimeout(timer);
   }
 }
 
 /**
- * Fetches the page, retrying once after 1s on network error, timeout, or non-ok
- * status. Recipe sites are flaky enough that a single attempt makes the whole
- * import non-deterministic.
+ * Fetches the page, retrying once after 1s on any failure except a policy
+ * block (a blocked target stays blocked). Recipe sites are flaky enough that a
+ * single attempt makes the whole import non-deterministic.
  */
-async function fetchPage(url: string): Promise<FetchOutcome> {
-  let timedOut = false;
-  // status 0 means "never got a response" (network error / abort)
-  let status = 0;
-
+async function fetchPage(url: string): Promise<string | null> {
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (attempt > 1) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-
-    try {
-      const response = await fetchOnce(url);
-      if (response.ok) return { ok: true, response };
-
-      // Release the body so the failed attempt doesn't leak the connection.
-      await response.body?.cancel();
-      timedOut = false;
-      status = response.status;
-      console.log(`[import-recipe] fetch attempt ${attempt} returned HTTP ${status}`);
-    } catch (e) {
-      timedOut = e instanceof Error && e.name === 'AbortError';
-      status = 0;
-      console.error(`[import-recipe] fetch attempt ${attempt} failed:`, e);
-    }
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, 1000));
+    const result = await fetchPageOnce(url, attempt);
+    if (result === 'blocked') return null;
+    if (result !== null) return result;
   }
-
-  return timedOut ? { ok: false, timedOut: true } : { ok: false, timedOut: false, status };
-}
-
-function handleFetchFailure(status: number, url: string): Response {
-  let domain = '';
-  try {
-    domain = new URL(url).hostname;
-  } catch {
-    domain = '<unknown>';
-  }
-
-  console.log(`[import-recipe] fetch-blocked status=${status} domain=${domain}`);
-
-  if (status === 0) {
-    return jsonResponse({
-      success: false,
-      error: "Could not reach that site. Check the link and try again.",
-    });
-  }
-
-  if (status === 403 || status === 401) {
-    return jsonResponse({
-      success: false,
-      error:
-        "This site doesn't allow recipe imports right now. Try saving the recipe by pasting the text into the manual entry option.",
-    });
-  }
-
-  if (status === 404) {
-    return jsonResponse({
-      success: false,
-      error: "That page doesn't exist. Check the link and try again.",
-    });
-  }
-
-  if (status === 429) {
-    return jsonResponse({
-      success: false,
-      error: 'This site is temporarily rate-limited. Try again in a few minutes.',
-    });
-  }
-
-  if (status >= 500) {
-    return jsonResponse({
-      success: false,
-      error: 'The recipe site is having trouble right now. Try again in a few minutes.',
-    });
-  }
-
-  return jsonResponse({
-    success: false,
-    error: `Could not fetch the page (HTTP ${status}). The site may be temporarily unavailable.`,
-  });
+  return null;
 }
 
 serve(async (req) => {
+  const cors = corsHeadersFor(req.headers.get('origin'));
+  const respond = (body: ImportResponse, status = 200, extra: Record<string, string> = {}) =>
+    jsonResponse(body, status, { ...cors, ...extra });
+
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response(null, { status: 204, headers: cors });
+  }
+  if (req.method !== 'POST') {
+    return respond({ success: false, error: INVALID_REQUEST }, 405, { Allow: 'POST, OPTIONS' });
   }
 
   try {
-    let body: unknown;
-    try {
-      body = (await req.json()) as ImportRequest;
-    } catch {
-      return jsonResponse({ success: false, error: INVALID_REQUEST });
+    // Cheap rejections first: the device header is checked before the body is
+    // read, the body read is size-capped (readJsonBody), and nothing fetches a
+    // URL or calls a model until the rate limit has passed and been recorded.
+    const deviceId = parseDeviceId(req.headers);
+    if (!deviceId) {
+      console.warn('[import-recipe] rejected: missing or malformed x-mesa-device');
+      return respond({ success: false, error: INVALID_REQUEST }, 400);
     }
 
-    const input = resolveMode(body);
+    const bodyResult = await readJsonBody(req);
+    if (!bodyResult.ok) {
+      if (bodyResult.reason === 'too_large') {
+        console.warn('[import-recipe] rejected: request body over limit');
+        return respond({ success: false, error: REQUEST_TOO_LARGE }, 413);
+      }
+      return respond({ success: false, error: INVALID_REQUEST });
+    }
+
+    const input = resolveMode(bodyResult.body);
 
     if (input.mode === 'invalid') {
       console.error('[import-recipe] rejected request:', input.error);
-      return jsonResponse({ success: false, error: input.error });
+      return respond({ success: false, error: input.error });
+    }
+
+    // ── Rate limit ──────────────────────────────────────────────────────
+    // Fails closed: if usage can't be counted or recorded, nothing runs, so
+    // an outage of the usage table can't turn into unmetered model calls.
+    const ip = clientIp(req.headers);
+    if (ip === null) console.warn('[import-recipe] no client IP in headers; per-IP limit skipped');
+    try {
+      const decision = evaluateRateLimit(await getUsageCounts(deviceId, ip));
+      if (!decision.allowed) {
+        console.warn(`[import-recipe] rate limited: ${decision.reason} device=${deviceId} ip=${ip}`);
+        return respond({ success: false, error: decision.message }, 429, {
+          'Retry-After': String(decision.retryAfterSeconds),
+        });
+      }
+      await recordUsage(deviceId, ip);
+    } catch (e) {
+      console.error('[import-recipe] usage check failed; refusing request:', e);
+      return respond({ success: false, error: SERVICE_UNAVAILABLE }, 503);
     }
 
     // Photo and text share the URL path's model, validation, retry, and
@@ -179,30 +172,22 @@ serve(async (req) => {
           : await parseTextWithAI(input.text, anthropic);
 
       if ('error' in result) {
-        return jsonResponse({ success: false, error: result.error });
+        return respond({ success: false, error: result.error });
       }
 
-      return jsonResponse({ success: true, recipe: result });
+      return respond({ success: true, recipe: result });
     }
 
     const normalizedUrl = normalizeUrl(input.url);
     if (!normalizedUrl) {
-      return jsonResponse({ success: false, error: "That doesn't look like a valid URL." });
+      return respond({ success: false, error: "That doesn't look like a valid URL." });
     }
 
-    const outcome = await fetchPage(normalizedUrl);
-
-    if (!outcome.ok) {
-      if (outcome.timedOut) {
-        return jsonResponse({
-          success: false,
-          error: 'This site is taking too long to respond. Try again in a moment.',
-        });
-      }
-      return handleFetchFailure(outcome.status, normalizedUrl);
+    const html = await fetchPage(normalizedUrl);
+    if (html === null) {
+      return respond({ success: false, error: FETCH_FAILED });
     }
 
-    const html = await outcome.response.text();
     const anthropic = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! });
 
     // Pass 1 — JSON-LD + AI annotation.
@@ -236,7 +221,7 @@ serve(async (req) => {
         recipe.imageUrl = await storeImageBestEffort(recipe.imageUrl);
       }
 
-      return jsonResponse({ success: true, recipe });
+      return respond({ success: true, recipe });
     }
 
     // Pass 2 — AI full parse
@@ -244,21 +229,23 @@ serve(async (req) => {
     const result = await parseWithAI(html, anthropic);
 
     if ('error' in result) {
-      return jsonResponse({ success: false, error: result.error });
+      return respond({ success: false, error: result.error });
     }
 
     if (result.imageUrl) {
       result.imageUrl = await storeImageBestEffort(result.imageUrl);
     }
 
-    return jsonResponse({ success: true, recipe: result });
+    return respond({ success: true, recipe: result });
   } catch (e) {
     console.error('[import-recipe] unhandled error:', e);
-    return jsonResponse({ success: false, error: 'Something went wrong. Please try again.' });
+    return respond({ success: false, error: 'Something went wrong. Please try again.' });
   }
 });
 
 const INVALID_REQUEST = 'Invalid import request.';
+const REQUEST_TOO_LARGE = 'That import is too large. Try a smaller photo or shorter text.';
+const SERVICE_UNAVAILABLE = "Mesa's recipe service is temporarily unavailable. Please try again in a few minutes.";
 const PHOTO_TOO_LARGE = 'That photo is too large. Try a smaller one.';
 /** ~5MB decoded. Base64 inflates by 4/3, so the encoded string is ~6.7MB. */
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -366,8 +353,9 @@ async function storeImageBestEffort(imageUrl: string): Promise<string | null> {
   }
 }
 
-function jsonResponse(body: ImportResponse) {
+function jsonResponse(body: ImportResponse, status: number, headers: Record<string, string>) {
   return new Response(JSON.stringify(body), {
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    status,
+    headers: { ...headers, 'Content-Type': 'application/json' },
   });
 }

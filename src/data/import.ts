@@ -36,8 +36,12 @@ export const MAX_MANUAL_TEXT_CHARS = 20_000;
  */
 async function runImport(payload: ImportPayload, sourceUrl: string | null): Promise<ImportResult> {
   try {
+    // The guest user id doubles as the device id the Edge Function rate-limits
+    // on; requests without it are rejected with a 400.
+    const deviceId = await getCurrentUserId();
     const { data, error } = await supabase.functions.invoke<ImportResponse>('import-recipe', {
       body: payload,
+      headers: { 'x-mesa-device': deviceId },
     });
 
     if (error) {
