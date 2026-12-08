@@ -16,6 +16,7 @@ import React from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { buildAffiliateUrl, buildPartnerSearchUrl } from '../../data/affiliate';
 import { recordClick, type ClickSource } from '../../data/clicks';
+import { AFFILIATES_ENABLED } from '../../lib/constants';
 import { colors, radii, shadows, spacing } from '../../theme';
 import { Text } from '../Text';
 
@@ -68,6 +69,9 @@ export function AffiliateCard({
   source,
   onPress,
 }: AffiliateCardProps) {
+  // Backstop for AFFILIATES_ENABLED: screens already skip their tools section,
+  // but a card rendered anywhere else still never shows a partner link.
+  if (!AFFILIATES_ENABLED) return null;
   const isDark = theme === 'dark';
   const Icon = getToolIcon(productName);
 

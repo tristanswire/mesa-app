@@ -18,6 +18,7 @@ import { useRecipeDetail } from '../../data/hooks';
 import { getUserPreferences, type MeasurementSystem } from '../../data/preferences';
 import { describePrepItem, impliedPrepTasks } from '../../lib/prepLabel';
 import { convertAmount, convertTemperatures, scaleAmount } from '../../lib/units';
+import { AFFILIATES_ENABLED } from '../../lib/constants';
 import type { MainStackParamList } from '../../navigation/types';
 import { colors, radii, shadows, spacing } from '../../theme';
 
@@ -84,8 +85,9 @@ export function PrepModeScreen() {
       recipe.prepItems.map((p) => p.label),
     ).map((label, i) => ({ id: `implied-${i}`, label, duration: null, defaultChecked: false })),
   ];
-  // Max 2 affiliate cards per surface (matches PostCook).
-  const tools = recipe.tools.slice(0, 2);
+  // Max 2 affiliate cards per surface (matches PostCook). Empty while
+  // affiliates are off, which hides the whole tools section and its disclosure.
+  const tools = AFFILIATES_ENABLED ? recipe.tools.slice(0, 2) : [];
   const hasNoPrep = prepItems.length === 0;
 
   if (hasNoPrep) {

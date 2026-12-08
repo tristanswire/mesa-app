@@ -1,5 +1,5 @@
 import React from 'react';
-import { AFFILIATE_DISCLOSURE } from '../../lib/constants';
+import { AFFILIATE_DISCLOSURE, AFFILIATES_ENABLED } from '../../lib/constants';
 import { Text } from '../Text';
 
 export interface AffiliateDisclosureProps {
@@ -13,6 +13,8 @@ export interface AffiliateDisclosureProps {
 
 /** The affiliate disclosure line: caption, centered, one wording everywhere. */
 export function AffiliateDisclosure({ theme = 'light' }: AffiliateDisclosureProps) {
+  // Nothing to disclose while affiliate links are off (AFFILIATES_ENABLED).
+  if (!AFFILIATES_ENABLED) return null;
   return (
     <Text role="caption" color={theme === 'dark' ? 'muteOnDark' : 'mute'} align="center">
       {AFFILIATE_DISCLOSURE}

@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import { Home, User, Bookmark, Link as LinkIcon } from 'lucide-react-native';
+import { AFFILIATES_ENABLED } from '../../lib/constants';
 import { colors, radii, spacing, typography } from '../../theme';
 import type { ColorToken, SpacingToken, TypographyRole } from '../../theme';
 import {
@@ -263,12 +264,16 @@ export function ShowcaseScreen() {
         <SectionGap />
         <FeatureCard icon={LinkIcon} subtitle="ONE LINK · ZERO SCROLLING" title="Import any recipe" body="Paste a URL from any cooking site and Mesa strips the ads, the life story, and the auto-play video." onPress={() => {}} />
 
-        <Divider />
-        <SectionLabel>AFFILIATE CARDS</SectionLabel>
-        <SectionGap />
-        <AffiliateCard productName="Lodge 10.25-Inch Cast Iron Skillet" partner="Amazon" onPress={() => {}} />
-        <View style={{ height: spacing.md }} />
-        <AffiliateCard productName="Microplane Premium Zester Grater" partner="Sur La Table" onPress={() => {}} />
+        {AFFILIATES_ENABLED && (
+          <>
+            <Divider />
+            <SectionLabel>AFFILIATE CARDS</SectionLabel>
+            <SectionGap />
+            <AffiliateCard productName="Lodge 10.25-Inch Cast Iron Skillet" partner="Amazon" onPress={() => {}} />
+            <View style={{ height: spacing.md }} />
+            <AffiliateCard productName="Microplane Premium Zester Grater" partner="Sur La Table" onPress={() => {}} />
+          </>
+        )}
 
         <Divider />
         <SectionLabel>CLIPBOARD BANNER</SectionLabel>

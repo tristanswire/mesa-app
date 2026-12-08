@@ -29,6 +29,7 @@ import {
 } from '../../data/cooks';
 import { useRecipeDetail } from '../../data/hooks';
 import { formatRelativeDate } from '../../lib/relativeDate';
+import { AFFILIATES_ENABLED } from '../../lib/constants';
 import type { MainStackParamList } from '../../navigation/types';
 import type { ColorToken } from '../../theme';
 import { colors, radii, shadows, spacing } from '../../theme';
@@ -190,7 +191,9 @@ export function PostCookScreen() {
     return <View style={{ flex: 1, backgroundColor: tc.background }} />;
   }
 
-  const displayedTools = recipe.tools.slice(0, 2);
+  // Empty while affiliates are off, which hides the whole tools section and
+  // its disclosure.
+  const displayedTools = AFFILIATES_ENABLED ? recipe.tools.slice(0, 2) : [];
   const isRecookWithRating =
     lastCookLoaded && lastCook !== null && lastCook.rating !== null;
   const heroTitle = isRecookWithRating ? 'Welcome back.' : 'Nice work.';
@@ -375,7 +378,9 @@ export function PostCookScreen() {
           />
         </View>
 
-        <View style={{ height: spacing.xl }} />
+        {/* Gap above the tools section. Kept with the flag on so Post-Cook
+            matches today; with it off nothing follows the notes. */}
+        {AFFILIATES_ENABLED && <View style={{ height: spacing.xl }} />}
 
         {/* ── Tools section ──────────────────────────────────────────── */}
         {displayedTools.length > 0 && (

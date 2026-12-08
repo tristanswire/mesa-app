@@ -44,3 +44,21 @@ export function initSentry(): void {
     beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
   });
 }
+
+export type HomeDataQuery = 'recipes' | 'cooks';
+
+/**
+ * Reports a failed Home live query (Home then falls back to the first-run or
+ * nothing-cooked doors). The event carries a fixed message and three tags:
+ * `area=home-data`, which query failed, and the error's class name (tags, not
+ * `extra`, because scrubEvent drops `extra`). Never the original error:
+ * a drizzle query error embeds the SQL and its parameters, and Mesa's events
+ * hold no recipe content or user identity. No `cause` either, since Sentry
+ * would forward its message.
+ */
+export function reportHomeDataError(query: HomeDataQuery, error: unknown): void {
+  const errorName = error instanceof Error ? error.name : typeof error;
+  Sentry.captureException(new Error(`Home data query failed: ${query}`), {
+    tags: { area: 'home-data', query, error_name: errorName },
+  });
+}

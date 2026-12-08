@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../db/client';
 import { cooks, recipes } from '../db/schema';
 import {
@@ -18,6 +18,7 @@ import {
 } from './recipes';
 import { getCurrentUserId } from './user';
 import { selectHomeDoors, type HomeRecipe, type HomeSelection } from '../lib/homeDoors';
+import { reportHomeDataError, type HomeDataQuery } from '../monitoring/sentry';
 
 // Sentinel that matches no real recipe — used while the current userId is loading
 // from AsyncStorage. Once it resolves, the deps array re-subscribes the live query.
@@ -143,6 +144,13 @@ export function useHomeData(userId: string): HomeData {
     .orderBy(desc(cooks.completedAt), desc(sql`rowid`));
   const cookResult = useLiveQuery(cookQuery, [userId]);
 
+  // A failed query still counts as answered (Home renders from what it has).
+  // It is reported from an effect right after that render, once per query for
+  // the life of the screen: the live query re-runs on every table change and
+  // would otherwise re-report.
+  useReportOnce('recipes', recipeResult.error);
+  useReportOnce('cooks', cookResult.error);
+
   const answered = (r: { updatedAt?: Date; error?: unknown }) =>
     r.updatedAt !== undefined || r.error !== undefined;
   const ready = answered(recipeResult) && answered(cookResult);
@@ -153,6 +161,15 @@ export function useHomeData(userId: string): HomeData {
     () => ({ ...selectHomeDoors(recipeRows ?? [], cookRows ?? []), ready }),
     [recipeRows, cookRows, ready],
   );
+}
+
+function useReportOnce(query: HomeDataQuery, error: unknown): void {
+  const reported = useRef(false);
+  useEffect(() => {
+    if (error === undefined || reported.current) return;
+    reported.current = true;
+    reportHomeDataError(query, error);
+  }, [query, error]);
 }
 
 // Reactive Profile stats. Recomputes whenever any row in the cooks table changes

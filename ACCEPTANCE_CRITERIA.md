@@ -22,7 +22,7 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 ### 0.1 In scope (V1)
 - 🟢 Guest-only — no account required to use the app
 - 🟢 Local-first: Expo SQLite + Drizzle ORM is the source of truth. Recipes live only on the phone, so Profile offers a Markdown export (3.6.5)
-- 🟢 Affiliate-only monetization (Amazon, tag `cookwithmesa-20`), surfaced ONLY in Recipe Detail (Tools), Prep Mode and Post-Cook
+- 🟢 Affiliate-only monetization (Amazon, tag `cookwithmesa-20`), surfaced ONLY in Recipe Detail (Tools), Prep Mode and Post-Cook. **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval: V1 launches with no affiliate surface
 - 🟢 The 12 canonical screens (see §3)
 
 ### 0.2 Explicitly OUT of scope — flag as OUT-OF-SCOPE-LEAK if present and wired
@@ -136,7 +136,7 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 - Progress indicator ("2 of 5 complete")
 - 🟡 3.5.1 — Checking an item fires the success notification haptic (`notificationAsync(Success)`); unchecking fires the lighter selection haptic
 - 🟡 3.5.2 — Inline quantity previews next to each prep item
-- 🟡 3.5.3 — Affiliate product card(s) appear here, max 2 per surface, with the disclosure line (4.6)
+- ~~🟡 3.5.3 — Affiliate product card(s) appear here, max 2 per surface, with the disclosure line (4.6)~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval. With the flag off Prep Mode has no TOOLS section and no disclosure
 - 🟡 3.5.4 — "Finish Prep → Start Cook" carries state without forcing re-navigation
 
 ### 3.6 Profile (🟢)
@@ -169,8 +169,8 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 
 ### 3.11 Post-Cook (🟢 + 🟡)
 - "How did it turn out?" rating + notes field
-- 🟡 3.11.1 — Affiliate cards ("Used in this recipe"), max 2, with "via Amazon" attribution
-- 🟢 3.11.2 — Disclosure line below the cards, with the wording in 4.6 (shown only when cards are)
+- ~~🟡 3.11.1 — Affiliate cards ("Used in this recipe"), max 2, with "via Amazon" attribution~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval. With the flag off Post-Cook ends after the notes field: no section label, spacer or divider
+- ~~🟢 3.11.2 — Disclosure line below the cards, with the wording in 4.6 (shown only when cards are)~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval
 
 ### 3.12 Cook Mode — Light (🟢)
 - Light variant passes contrast; reachable via the Cook Mode toggle (3.4.6), and remembered for the next cook
@@ -179,6 +179,9 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 
 ## 4. Affiliate Implementation (🟢 + 🟡)
 
+> **Off for V1.** Every criterion in this section (Recipe Detail Tools, Prep Mode, Post-Cook, the 2-card cap and the disclosure) is behind `AFFILIATES_ENABLED` in `src/lib/constants.ts`, which is `false` for launch, to be revisited after Amazon mobile app approval. 4.1–4.6 describe behavior with the flag **on** and are not audited while it is off; their absence is not a regression. Tool extraction, stored tools and prices, the click table and the Edge Function are unchanged, so turning the flag on restores this behavior.
+
+- 🟢 4.0 — With `AFFILIATES_ENABLED = false`, no affiliate card, "via Amazon" link or disclosure renders anywhere: Recipe Detail, Prep Mode and Post-Cook hide their tools sections whole (no empty header, spacer or divider), and `AffiliateCard` / `AffiliateDisclosure` render nothing wherever they are used
 - 🟢 4.1 — Amazon tag `cookwithmesa-20` present in affiliate link construction
 - 🟢 4.2 — Affiliate cards appear ONLY on Recipe Detail ("Tools" section), Prep Mode and Post-Cook — never in the tab bar, never as an interstitial. (This supersedes §0.1's earlier "Prep Mode and Post-Cook only", which contradicted this line.)
 - 🟢 4.3 — Max 2 cards per surface (Recipe Detail, Prep Mode, Post-Cook)

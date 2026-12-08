@@ -44,6 +44,7 @@ import {
 } from '../../data/recipes';
 import { captureRecipePhotoFile, type PhotoSource } from '../../lib/photoImport';
 import { convertAmount, formatQuantity, scaleAmount } from '../../lib/units';
+import { AFFILIATES_ENABLED } from '../../lib/constants';
 import type { MainStackParamList } from '../../navigation/types';
 import { ServingScaleControl } from './ServingScaleControl';
 import { colors, radii, shadows, spacing } from '../../theme';
@@ -292,8 +293,9 @@ export function RecipeDetailScreen() {
   // Scale before converting: scaleAmount emits fractions ("¾ cup") that
   // convertAmount reads back, so the two compose in this order only.
   const displayAmount = (amount: string) => convertAmount(scaleAmount(amount, scale), system);
-  // Max 2 affiliate cards per surface (matches Prep Mode and PostCook).
-  const displayedTools = recipe.tools.slice(0, 2);
+  // Max 2 affiliate cards per surface (matches Prep Mode and PostCook). Empty
+  // while affiliates are off, which hides the Tools section and its disclosure.
+  const displayedTools = AFFILIATES_ENABLED ? recipe.tools.slice(0, 2) : [];
 
   // "View Original" only exists for imported recipes — manual/photo ones have
   // no sourceUrl to open.
