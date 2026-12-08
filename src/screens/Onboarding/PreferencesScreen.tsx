@@ -123,7 +123,7 @@ export function PreferencesScreen() {
         <View style={styles.paddingH}>
           <Text role="headline" align="center">Quick setup.</Text>
           <View style={{ height: spacing.xs }} />
-          <Text role="caption" color="oliveDark" align="center">
+          <Text role="caption" color="mute" align="center">
             Takes 10 seconds. You can change this anytime.
           </Text>
         </View>

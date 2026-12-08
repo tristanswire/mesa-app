@@ -136,7 +136,7 @@ export function ImportScreen() {
 
           {/* ── Subheadline ──────────────────────────────────────────── */}
           <View style={{ height: spacing.base }} />
-          <Text role="caption" color="oliveDark" align="center" style={styles.subheadline}>
+          <Text role="caption" color="mute" align="center" style={styles.subheadline}>
             Paste a link from any recipe site.
           </Text>
 
@@ -188,7 +188,7 @@ export function ImportScreen() {
               <View style={styles.errorSheet}>
                 <View style={styles.errorTextStack}>
                   <Text role="body" style={styles.errorTitle}>{importError.message}</Text>
-                  <Text role="caption" color="oliveDark" style={{ marginTop: spacing.xs }}>
+                  <Text role="caption" color="mute" style={{ marginTop: spacing.xs }}>
                     {importError.hint}
                   </Text>
                 </View>
@@ -199,7 +199,7 @@ export function ImportScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Dismiss error"
                 >
-                  <X size={18} color={colors.oliveDark} strokeWidth={1.5} />
+                  <X size={18} color={colors.mute} strokeWidth={1.5} />
                 </Pressable>
               </View>
             </View>
@@ -208,7 +208,7 @@ export function ImportScreen() {
           {/* ── OR divider ───────────────────────────────────────────── */}
           <View style={[styles.paddingH, styles.dividerRow, { marginTop: spacing.xl }]}>
             <View style={styles.dividerLine} />
-            <Text role="caption" color="oliveDark" style={styles.dividerLabel}>
+            <Text role="caption" color="mute" style={styles.dividerLabel}>
               OR
             </Text>
             <View style={styles.dividerLine} />
@@ -251,7 +251,7 @@ export function ImportScreen() {
 
           {/* ── Supported sites footer ───────────────────────────────── */}
           <View style={{ height: spacing.xxl }} />
-          <Text role="caption" color="oliveDark" align="center">
+          <Text role="caption" color="mute" align="center">
             Mesa supports most recipe sites.
           </Text>
         </ScrollView>
@@ -260,7 +260,7 @@ export function ImportScreen() {
         {isImporting && (
           <View style={styles.loadingOverlay} pointerEvents="auto">
             <ActivityIndicator size="large" color={colors.terracotta} />
-            <Text role="caption" color="oliveDark" style={{ marginTop: spacing.md }}>
+            <Text role="caption" color="mute" style={{ marginTop: spacing.md }}>
               Reading the recipe…
             </Text>
           </View>

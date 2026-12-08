@@ -53,7 +53,7 @@ export function Input({
       {Icon && (
         <Icon
           size={20}
-          color={colors.oliveDark}
+          color={colors.mute}
           strokeWidth={1.5}
           style={styles.icon}
         />
@@ -63,7 +63,7 @@ export function Input({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.oliveDark}
+        placeholderTextColor={colors.mute}
         autoFocus={autoFocus}
         keyboardType={keyboardType}
         returnKeyType={returnKeyType}

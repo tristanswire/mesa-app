@@ -30,7 +30,7 @@ export function EmptyState({
       <View style={{ height: spacing.md }} />
       <Text role="display" align="center">{title}</Text>
       <View style={{ height: spacing.sm }} />
-      <Text role="body" color="oliveDark" align="center" style={styles.description}>
+      <Text role="body" color="mute" align="center" style={styles.description}>
         {description}
       </Text>
       {ctaLabel && onCta && (

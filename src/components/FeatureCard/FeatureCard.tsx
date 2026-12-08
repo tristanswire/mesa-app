@@ -47,7 +47,7 @@ export function FeatureCard({ icon: Icon, title, subtitle, body, onPress }: Feat
       <View style={{ height: spacing.sm }} />
 
       {/* Body */}
-      <Text role="body" color="oliveDark">
+      <Text role="body" color="mute">
         {body}
       </Text>
     </Pressable>

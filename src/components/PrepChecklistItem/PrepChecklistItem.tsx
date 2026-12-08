@@ -67,13 +67,13 @@ export function PrepChecklistItem({
       })}]}>
         <Text
           role="body"
-          color={checked ? 'oliveDark' : 'ink'}
+          color={checked ? 'mute' : 'ink'}
           style={checked ? styles.strikethrough : undefined}
         >
           {label}
         </Text>
         {detail ? (
-          <Text role="caption" color="oliveDark">
+          <Text role="caption" color="mute">
             {detail}
           </Text>
         ) : null}
@@ -85,7 +85,7 @@ export function PrepChecklistItem({
           inputRange: [0, 1],
           outputRange: [1, 0.5],
         })}]}>
-          <Text role="caption" color="oliveDark">{duration}</Text>
+          <Text role="caption" color="mute">{duration}</Text>
         </Animated.View>
       )}
     </Pressable>
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: radii.sm,
     borderWidth: 1.5,
-    borderColor: colors.oliveDark,
+    borderColor: colors.mute,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

@@ -159,7 +159,7 @@ export const userPreferences = sqliteTable('user_preferences', {
   // adds one (onboarding or Profile); shown as a plain greeting when null.
   displayName: text('display_name'),
   // Cook Mode's remembered light/dark choice: 'dark' | 'light', validated in
-  // app. Null means never toggled, which Cook Mode treats as Pine dark.
+  // app. Null means never toggled, which Cook Mode treats as Ink dark.
   cookModeTheme: text('cook_mode_theme'),
   syncedAt: text('synced_at'),
 });

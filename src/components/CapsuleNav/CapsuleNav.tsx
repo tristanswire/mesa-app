@@ -32,7 +32,7 @@ export interface CapsuleNavProps {
 }
 
 /**
- * Floating Pine pill that replaces the bottom tab bar. Presentational only:
+ * Floating Ink pill that replaces the bottom tab bar. Presentational only:
  * positioning (inset from the screen edges and safe area) is the caller's job,
  * so Showcase can render it inline.
  *
@@ -66,7 +66,7 @@ export function CapsuleNav({ tabs, activeKey, onTabPress, onAddPress }: CapsuleN
             >
               <Icon
                 size={22}
-                color={isActive ? colors.cream : colors.sage}
+                color={isActive ? colors.cream : colors.muteOnDark}
                 strokeWidth={1.6}
               />
               {isActive && (
@@ -94,7 +94,7 @@ export function CapsuleNav({ tabs, activeKey, onTabPress, onAddPress }: CapsuleN
         testID="nav-add-recipe"
         style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
       >
-        <Plus size={22} color={colors.pine} strokeWidth={2} />
+        <Plus size={22} color={colors.ink} strokeWidth={2} />
       </Pressable>
     </View>
   );
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   capsule: {
     height: CAPSULE_HEIGHT,
     borderRadius: CAPSULE_HEIGHT / 2,
-    backgroundColor: colors.pine,
+    backgroundColor: colors.ink,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: (CAPSULE_HEIGHT - ITEM_SIZE) / 2,
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    // Cream at 14% over Pine; Cream label on it is 6.5:1.
+    // Cream at 14% over Ink; Cream label on it is 10.15:1.
     backgroundColor: 'rgba(247, 242, 234, 0.14)',
   },
   activeLabel: {

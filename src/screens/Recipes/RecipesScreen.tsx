@@ -105,7 +105,7 @@ function ScreenHeader({
           opens a narrowed list, so say which one and offer the way back. */}
       {homeFilter && (
         <View style={styles.homeFilterRow}>
-          <Text role="caption" color="oliveDark" style={styles.homeFilterLabel} numberOfLines={1}>
+          <Text role="caption" color="mute" style={styles.homeFilterLabel} numberOfLines={1}>
             Showing: {BANK_FILTER_LABELS[homeFilter]}
           </Text>
           <Pressable
@@ -325,7 +325,7 @@ export function RecipesScreen() {
             ListEmptyComponent={
               showNoMatches ? (
                 <View style={styles.noMatchesBlock}>
-                  <Text role="body" color="oliveDark" align="center">
+                  <Text role="body" color="mute" align="center">
                     {searchQuery.trim() || !homeFilter
                       ? 'No recipes match that search.'
                       : `Nothing in ${BANK_FILTER_LABELS[homeFilter]} right now.`}

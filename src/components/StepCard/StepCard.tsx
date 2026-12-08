@@ -30,12 +30,12 @@ export function StepCard({
     >
       {/* Header row */}
       <View style={styles.header}>
-        <SectionLabel color={isDark ? 'oat' : 'oliveDark'}>
+        <SectionLabel color={isDark ? 'muteOnDark' : 'mute'}>
           {`STEP ${stepNumber} OF ${totalSteps}`}
         </SectionLabel>
         <Text
           role="cookModeStepNumber"
-          color={isDark ? 'creamMuted' : 'terracotta'}
+          color={isDark ? 'muteOnDark' : 'terracotta'}
         >
           {String(stepNumber).padStart(2, '0')}
         </Text>
@@ -49,9 +49,9 @@ export function StepCard({
       {/* Next preview */}
       {nextPreview && (
         <View style={styles.nextPreview}>
-          <SectionLabel color={isDark ? 'oat' : 'oliveDark'}>NEXT</SectionLabel>
+          <SectionLabel color={isDark ? 'muteOnDark' : 'mute'}>NEXT</SectionLabel>
           <View style={{ height: spacing.xs }} />
-          <Text role="caption" color={isDark ? 'creamMuted' : 'oliveDark'}>
+          <Text role="caption" color={isDark ? 'muteOnDark' : 'mute'}>
             {nextPreview}
           </Text>
         </View>
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   darkCard: {
-    backgroundColor: colors.pine,
+    backgroundColor: colors.ink,
   },
   lightCard: {
     backgroundColor: colors.cream,

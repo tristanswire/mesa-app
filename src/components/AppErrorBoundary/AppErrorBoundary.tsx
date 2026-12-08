@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_400Regular',
     fontSize: 15,
     lineHeight: 22,
-    color: colors.oliveDark,
+    color: colors.mute,
     textAlign: 'center',
     maxWidth: 280,
   },

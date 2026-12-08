@@ -17,10 +17,10 @@ type Route = RouteProp<MainStackParamList, 'CookMode'>;
 
 export function CookModeScreen() {
   const route = useRoute<Route>();
-  // Cook Mode opens in Pine dark. The light/dark toggle is remembered (in
+  // Cook Mode opens in Ink dark. The light/dark toggle is remembered (in
   // preferences) and applies from the next cook on; the system appearance is
   // deliberately not consulted. `themeLoaded` holds the first paint until the
-  // saved choice is read, so a user who picked light never sees a Pine flash.
+  // saved choice is read, so a user who picked light never sees an Ink flash.
   const [theme, setTheme] = useState<CookModeTheme>('dark');
   const [themeLoaded, setThemeLoaded] = useState(false);
   const [cookId, setCookId] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export function CookModeScreen() {
   }, [route.params.recipeId]);
 
   if (!cookId || !themeLoaded) {
-    return <View style={{ flex: 1, backgroundColor: theme === 'dark' ? colors.pine : colors.cream }} />;
+    return <View style={{ flex: 1, backgroundColor: theme === 'dark' ? colors.ink : colors.cream }} />;
   }
 
   return (

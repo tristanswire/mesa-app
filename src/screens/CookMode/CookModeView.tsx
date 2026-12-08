@@ -35,7 +35,7 @@ type CookTheme = {
   background: string;
   statusBarStyle: 'light' | 'dark';
   // Primary CTA fill must contrast with `background`: `cookPrimary` is a Cream
-  // fill (for Pine), `primary` is a Terracotta fill (for Cream). Picking per
+  // fill (for Ink), `primary` is a Terracotta fill (for Cream). Picking per
   // theme keeps the button from rendering background-on-background.
   primaryButtonVariant: ButtonProps['variant'];
   secondaryButtonVariant: ButtonProps['variant'];
@@ -54,21 +54,21 @@ type CookTheme = {
 
 const THEMES: Record<'dark' | 'light', CookTheme> = {
   dark: {
-    background: colors.pine,
+    background: colors.ink,
     statusBarStyle: 'light',
-    // Cream fill / Pine text — Terracotta fails contrast on Pine (2.22:1).
+    // Cream fill / Ink text — Terracotta fails contrast on Ink (2.18:1).
     primaryButtonVariant: 'cookPrimary',
     secondaryButtonVariant: 'cookSecondary',
     overflowTint: 'cream',
-    stepNumberColor: 'creamMuted',
-    // Oat reads clearly on Pine; Olive Dark would be dark-on-dark.
-    sectionLabelColor: 'oat',
+    stepNumberColor: 'muteOnDark',
+    // Labels on Ink are Clay or muteOnDark only; muteOnDark is 10.05:1.
+    sectionLabelColor: 'muteOnDark',
     bodyTextColor: 'cream',
-    nextPreviewColor: 'creamMuted',
+    nextPreviewColor: 'muteOnDark',
     divider: 'rgba(247, 242, 234, 0.2)',
     chipTheme: 'dark',
     dotInactive: 'rgba(247, 242, 234, 0.3)',
-    fadeColor: ['rgba(54, 64, 50, 0)', 'rgba(54, 64, 50, 1)'],
+    fadeColor: ['rgba(31, 28, 25, 0)', 'rgba(31, 28, 25, 1)'],
   },
   light: {
     background: colors.cream,
@@ -77,10 +77,10 @@ const THEMES: Record<'dark' | 'light', CookTheme> = {
     // Cream fill on a Cream background, i.e. an invisible button.
     primaryButtonVariant: 'primary',
     secondaryButtonVariant: 'secondary',
-    overflowTint: 'oliveDark',
+    overflowTint: 'mute',
     // Terracotta passes AA on Cream (6.97:1) and anchors the step as brand accent.
     stepNumberColor: 'terracotta',
-    sectionLabelColor: 'oliveDark',
+    sectionLabelColor: 'mute',
     bodyTextColor: 'ink',
     nextPreviewColor: 'inkMuted',
     divider: 'rgba(31, 28, 25, 0.1)',

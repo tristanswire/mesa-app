@@ -26,7 +26,7 @@ export function ClipboardBanner({ onPaste, onDismiss }: ClipboardBannerProps) {
 
   return (
     <View style={styles.banner}>
-      <Link size={20} color={colors.oliveDark} strokeWidth={1.5} />
+      <Link size={20} color={colors.mute} strokeWidth={1.5} />
 
       <View style={styles.textStack}>
         <Text role="body" style={styles.title}>
@@ -55,7 +55,7 @@ export function ClipboardBanner({ onPaste, onDismiss }: ClipboardBannerProps) {
             hitSlop={8}
             style={styles.dismissBtn}
           >
-            <Text role="caption" color="oliveDark">✕</Text>
+            <Text role="caption" color="mute">✕</Text>
           </Pressable>
         )}
       </View>

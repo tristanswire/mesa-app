@@ -44,7 +44,7 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 |----|-----------|--------|
 | 1.1 | Bottom nav has exactly 3 tabs: Home / Recipes / Profile | |
 | 1.2 | No Import tab and no Store tab in the tab bar | |
-| 1.3 | Import has two entry points, both opening the Import modal: the capsule nav's trailing "+" segment (44×44 Oat circle, Pine "+", after a divider; accessibility label "Add a recipe"; visible on Home, Recipes, and Profile) and the "Add a recipe" card at the top of Recipes | |
+| 1.3 | Import has two entry points, both opening the Import modal: the capsule nav's trailing "+" segment (44×44 Oat circle, Ink "+", after a divider; accessibility label "Add a recipe"; visible on Home, Recipes, and Profile) and the "Add a recipe" card at the top of Recipes | |
 | 1.4 | The "Add a recipe" card sits under the "My Recipes" title, above search, on Recipes only (never Home), and is hidden while a filter applied from Home is in effect | |
 | 1.5 | Cook Mode is a full-screen sub-experience with NO tab bar | |
 | 1.6 | Prep Mode is a full-screen sub-experience with NO tab bar | |
@@ -60,27 +60,29 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 |-------|-----|-----|
 | Cream | `#F7F2EA` | Primary background |
 | Oat | `#E9DDCF` | Cards / secondary |
-| Clay | `#C98F63` | Decorative ONLY — never text/functional icons |
-| Terracotta | `#8A3A1E` | CTAs / logo (AA-compliant) |
-| Olive | `#6F785B` | 18pt+ labels only |
-| Olive Dark | `#4F5840` | Body text / captions |
-| Pine | `#364032` | Cook Mode dark surface |
-| Ink | `#1F1C19` | Primary text |
+| Clay | `#C98F63` | Decorative on light surfaces — never text/functional icons on Cream. On plain Ink it may carry labels and Cook Mode ingredient text (6.13:1) |
+| Terracotta | `#8A3A1E` | CTAs / logo (AA-compliant). Never text on Ink (2.18:1) |
+| Mute | `#5E544B` | Secondary text, icons and section labels on light surfaces (replaces Olive Dark) |
+| Ink | `#1F1C19` | Primary text, and the dark surface: Home header, capsule nav, Cook Mode and Post-Cook dark (replaces Pine) |
+| muteOnDark | `#CFC6BA` | Secondary text, labels and idle icons on Ink (replaces Sage `#B7BCAB`) |
+
+Ink replaces Pine, Mute `#5E544B` replaces Olive Dark, and muteOnDark `#CFC6BA` was added (theme swap). No green or olive color is used anywhere in the app UI.
 
 ### 2.2 Retired tokens — must be ABSENT (flag as REGRESSED if found)
 - 🟢 Plus Jakarta Sans
 - 🟢 DM Sans
 - 🟢 Old Terracotta `#b34519` (and `#A85D3B`)
 - 🟢 Off-white `#fffbf4`
+- 🟢 Pine `#364032`, Olive Dark `#4F5840`, Olive `#6F785B`, Sage `#B7BCAB` (retired by the Ink theme swap)
 
 ### 2.3 Typography & icons
 - 🟢 2.3.1 — Inter is the only font family
-- 🟢 2.3.2 — Lucide icons at 1.5px stroke by default; up to 2px is allowed for small glyphs (≤16pt) so they hold their weight. Pine on light surfaces
-- 🟢 2.3.3 — Clay is NOT used for any functional icon or text on Cream (2.48:1 fail) — grep for Clay used as text/icon color. The one exception is the Cook Mode ingredient text on Pine (2.3.4)
-- 🟢 2.3.4 — Ingredient references in Cook Mode steps are **colored text at weight 500**, by design: no pill, background or border. Clay on Pine, Terracotta on Cream. The color shift (plus the amount in the text) marks the ingredient, and weight 500 matches the surrounding step text so the line doesn't change shape
+- 🟢 2.3.2 — Lucide icons at 1.5px stroke by default; up to 2px is allowed for small glyphs (≤16pt) so they hold their weight. Ink on light surfaces
+- 🟢 2.3.3 — Clay is NOT used for any functional icon or text on Cream (2.48:1 fail) — grep for Clay used as text/icon color. The one exception is the Cook Mode ingredient text on Ink (2.3.4)
+- 🟢 2.3.4 — Ingredient references in Cook Mode steps are **colored text at weight 500**, by design: no pill, background or border. Clay on Ink, Terracotta on Cream. The color shift (plus the amount in the text) marks the ingredient, and weight 500 matches the surrounding step text so the line doesn't change shape
 
 ### 2.4 Contrast safety (🟢 Structural where checkable)
-- 🟢 2.4.1 — No Terracotta CTA placed on a Pine surface (2.22:1 fail). Cook Mode CTAs use Cream/Oat fills.
+- 🟢 2.4.1 — No Terracotta CTA or Terracotta text placed on an Ink surface (2.18:1 fail). Cook Mode CTAs use Cream/Oat fills. Labels on Ink use Clay or muteOnDark
 - 🟢 2.4.2 — `SUPPORT_EMAIL` defined as a single constant in `src/lib/constants.ts`
 
 ---
@@ -90,14 +92,14 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 Each screen: confirm it exists AND its defining elements are present. Structural where the element is static; behavioral where it implies a working data path.
 
 ### 3.1 Home (🟢 + 🟡)
-- Pine header with the greeting, avatar, headline and search bar
+- Ink header with the greeting, avatar, headline and search bar
 - ~~Quick-filter chips in the header~~ — **removed for V1** (simplify pass); single filter button planned for V1.1. Their absence is not a regression
 - "Last cooked" card (only when there is cook history) overlapping the header; leads the content (library-first, not discovery-first)
 - "Your bank" grid replaces the old row-based sections: two-column tiles (Breakfast, Dinner, Under 30 min, Dessert, Sides, Never cooked), each with a count. Tapping a tile opens Recipes with that filter applied, shown as a "Showing: <label>" line with a "Show all" action. A category with no recipes has no tile. There is no "Worth a try" / discovery row
 - 🟡 Last-cooked actually reflects real cook history
 - 🟢 3.1.1 — Greeting reads "Good morning / afternoon / evening, <name>" when a name is set and the plain "Good morning / afternoon / evening" when not (5:00–11:59, 12:00–16:59, otherwise evening)
 - 🟡 3.1.2 — The greeting is computed from a time value that refreshes when Home gains focus and once a minute while focused, not on every render (MESA-011)
-- 🟢 3.1.3 — Avatar shows the name's first initial when a name is set and a Pine Lucide ChefHat icon when not. No placeholder name ships (`MOCK_PROFILE_NAME` is gone)
+- 🟢 3.1.3 — Avatar shows the name's first initial when a name is set and an Ink Lucide ChefHat icon when not. No placeholder name ships (`MOCK_PROFILE_NAME` is gone)
 
 ### 3.2 Recipes / Library (🟢 + 🟡)
 - Search field
@@ -114,13 +116,13 @@ Each screen: confirm it exists AND its defining elements are present. Structural
 - 🟡 3.3.4 — When the service answers 400, 413, 429 or 503, the user sees the server's own `error` text (e.g. the rate-limit message). Network failures and unreadable bodies keep the generic wording
 
 ### 3.4 Cook Mode (🟡 — Mesa's core wedge, audit carefully)
-- Pine dark surface by default: Cook Mode **always opens in Pine dark**, whatever the system appearance
+- Ink dark surface by default: Cook Mode **always opens in Ink dark**, whatever the system appearance
 - 🟡 3.4.1 — Inline ingredients render INSIDE the step sentence with amount chips (the defining feature)
-- 🟡 3.4.2 — Timer token renders inline; idle = Oat/Clay on Pine, active = Terracotta countdown
+- 🟡 3.4.2 — Timer token renders inline; idle = Oat pill with Ink text on Ink, active = Terracotta countdown, completed = Mute pill
 - 🟡 3.4.3 — Tapping a timer token starts a named countdown
 - 🟡 3.4.4 — Swipe left/right navigates steps, and **Previous / Next Step buttons** sit at the bottom (these replace the earlier tap-the-screen-edges backup; there are no edge taps). Next becomes Finish on the last step
 - 🟡 3.4.5 — Screen wake lock is active while Cook Mode is open
-- 🟡 3.4.6 — Cook Mode opens Pine dark by default and does **not** follow the system appearance. The sun/moon toggle in the top bar switches light/dark, and the choice is saved (`cook_mode_theme` in `user_preferences`) and used the next time the user cooks. Post-Cook keeps the theme Cook Mode passed it
+- 🟡 3.4.6 — Cook Mode opens Ink dark by default and does **not** follow the system appearance. The sun/moon toggle in the top bar switches light/dark, and the choice is saved (`cook_mode_theme` in `user_preferences`) and used the next time the user cooks. Post-Cook keeps the theme Cook Mode passed it
 - 🟢 3.4.7 — Step number is large (40–56pt) as visual anchor
 - Note: timer pill uses the flex-wrap segment approach, not inline View-in-Text
 
@@ -136,8 +138,8 @@ Each screen: confirm it exists AND its defining elements are present. Structural
 - Stats (recipes / cooked / this week)
 - Dietary preferences, default serving size rows
 - See §0.2 note re: "Manage subscription"
-- 🟢 3.6.1 — Header shows the avatar (initial, or Pine ChefHat when there's no name), the name and a tagline
-- 🟡 3.6.2 — The name is tappable and opens a simple edit screen (the shared preference edit header, a single text field, Save). Empty shows "Add your name" in Olive Dark, which opens the same screen. Saving a blank value clears the name
+- 🟢 3.6.1 — Header shows the avatar (initial, or Ink ChefHat when there's no name), the name and a tagline
+- 🟡 3.6.2 — The name is tappable and opens a simple edit screen (the shared preference edit header, a single text field, Save). Empty shows "Add your name" in Mute, which opens the same screen. Saving a blank value clears the name
 - 🟢 3.6.3 — Name rules: first name, trimmed, max 30 characters, stored in `user_preferences.display_name` (nullable) via `getDisplayName` / `setDisplayName`
 - 🟢 3.6.4 — "YOUR DATA" section sits above ACCOUNT, with the caption "Your recipes are stored on this iPhone. Deleting the app deletes them. Export a backup anytime." and an "Export recipes" row
 - 🟡 3.6.5 — "Export recipes" writes one Markdown file, `mesa-recipes-YYYY-MM-DD.md`, to the cache directory and opens the iOS share sheet with it (React Native `Share`, `url` option; no new native dependencies). Per recipe: title, source URL, time, servings, category, ingredients, numbered steps as plain text with ingredient and timer chips spelled out, and the notes from the last cook. The row is disabled, with a caption, when there are no recipes
@@ -177,7 +179,7 @@ Each screen: confirm it exists AND its defining elements are present. Structural
 - 🟢 4.3 — Max 2 cards per surface (Recipe Detail, Prep Mode, Post-Cook)
 - 🟢 4.4 — Card pattern: category icon + product name + "via Amazon"; **NO price** (Amazon Associates doesn't allow a hardcoded or estimated price), NO star ratings. The stored `price` is kept but never rendered
 - 🟡 4.5 — Tap opens the partner link in a system web view / share sheet, not an invisible in-app webview
-- 🟢 4.6 — Recipe Detail, Prep Mode and Post-Cook each show, whenever affiliate cards are shown, exactly: "Mesa earns a commission on qualifying purchases. As an Amazon Associate, Mesa earns from qualifying purchases." Caption style, centered, Olive Dark (Sage on the Pine Post-Cook surface, where Olive Dark would be 1.45:1). One shared component and constant (`AffiliateDisclosure`, `AFFILIATE_DISCLOSURE`)
+- 🟢 4.6 — Recipe Detail, Prep Mode and Post-Cook each show, whenever affiliate cards are shown, exactly: "Mesa earns a commission on qualifying purchases. As an Amazon Associate, Mesa earns from qualifying purchases." Caption style, centered, Mute (muteOnDark on the Ink Post-Cook surface, where Mute would be 2.3:1). One shared component and constant (`AffiliateDisclosure`, `AFFILIATE_DISCLOSURE`)
 
 ---
 
@@ -191,7 +193,7 @@ These were flagged "Missing" in the April report. The audit must explicitly conf
 - 🟡 5.4 — Clipboard auto-detect on Import — was MISSING
 - 🟡 5.5 — Haptic feedback on Prep checks + Cook step advance — was MISSING
 - 🟡 5.6 — Swipe-to-advance in Cook Mode — was MISSING
-- 🟡 5.7 — Light/dark in Cook Mode — was MISSING. Superseded by decision: opens Pine dark, manual toggle remembered (3.4.6); it no longer follows the system
+- 🟡 5.7 — Light/dark in Cook Mode — was MISSING. Superseded by decision: opens Ink dark, manual toggle remembered (3.4.6); it no longer follows the system
 - 🟢 5.8 — Dynamic Type support + Cook Mode text-size slider (M/L/XL)
 
 ---

@@ -7,7 +7,7 @@ export interface SectionLabelProps {
   color?: ColorToken;
 }
 
-export function SectionLabel({ children, color = 'oliveDark' }: SectionLabelProps) {
+export function SectionLabel({ children, color = 'mute' }: SectionLabelProps) {
   return (
     <Text role="sectionLabel" color={color}>
       {children}

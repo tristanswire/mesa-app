@@ -47,13 +47,13 @@ export const typography: Record<TypographyRole, TypographyStyle> = {
     fontWeight: '600',
     color: 'ink',
   },
-  /** Allcaps category labels — Olive Dark (AA on Cream/Oat; Clay fails contrast) */
+  /** Allcaps category labels — mute (AA on Cream/Oat; Clay fails contrast there) */
   sectionLabel: {
     fontFamily: Inter.semiBold,
     fontSize: 11,
     fontWeight: '600',
     letterSpacing: 2,
-    color: 'oliveDark',
+    color: 'mute',
     textTransform: 'uppercase',
   },
   /** Standard reading text */
@@ -69,7 +69,7 @@ export const typography: Record<TypographyRole, TypographyStyle> = {
     fontFamily: Inter.regular,
     fontSize: 13,
     fontWeight: '400',
-    color: 'oliveDark',
+    color: 'mute',
   },
   /** Cook Mode step instructions — glanceable from across the kitchen */
   cookModeBody: {
@@ -79,14 +79,14 @@ export const typography: Record<TypographyRole, TypographyStyle> = {
     lineHeight: 30, // 1.5 × 20 — research floor for arm's-length kitchen reading
     color: 'cream',
   },
-  /** Cook Mode step counter — oversized for at-a-glance progress; tinted on pine */
+  /** Cook Mode step counter — oversized for at-a-glance progress; muteOnDark on ink (10.05:1) */
   cookModeStepNumber: {
     fontFamily: Inter.bold,
     fontSize: 48,
     fontWeight: '700',
-    color: 'creamMuted',
+    color: 'muteOnDark',
   },
-  /** Cook Mode ingredient chips on pine surface */
+  /** Cook Mode ingredient chips on ink surface */
   cookModeIngredientChip: {
     fontFamily: Inter.bold,
     fontSize: 15,

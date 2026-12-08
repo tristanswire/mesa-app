@@ -105,7 +105,7 @@ export function ActionSheet({
           accessibilityLabel={cancelLabel}
           style={({ pressed }) => [styles.cancelRow, pressed && { opacity: 0.6 }]}
         >
-          <Text role="body" color="oliveDark">{cancelLabel}</Text>
+          <Text role="body" color="mute">{cancelLabel}</Text>
         </Pressable>
       </View>
     </Modal>

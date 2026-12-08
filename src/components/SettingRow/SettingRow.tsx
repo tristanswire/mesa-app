@@ -51,11 +51,11 @@ export function SettingRow({
       ) : (
         <>
           {valueText ? (
-            <Text role="caption" color="oliveDark" numberOfLines={1} style={styles.valueText}>
+            <Text role="caption" color="mute" numberOfLines={1} style={styles.valueText}>
               {valueText}
             </Text>
           ) : null}
-          <ChevronRight size={20} color={colors.oliveDark} strokeWidth={1.5} />
+          <ChevronRight size={20} color={colors.mute} strokeWidth={1.5} />
         </>
       )}
     </>

@@ -8,9 +8,9 @@ import { Text } from '../Text';
 type LucideIcon = React.ComponentType<LucideProps>;
 
 export interface ButtonProps {
-  // `cookPrimary` is the primary CTA on the Pine cook surface — a Cream fill with
-  // Pine text. The global `primary` (Terracotta) fails contrast on Pine (2.22:1).
-  // `cookSecondary` is its quiet partner on Pine: outlined, so Previous no
+  // `cookPrimary` is the primary CTA on the Ink cook surface — a Cream fill with
+  // Ink text. The global `primary` (Terracotta) fails contrast on Ink (2.18:1).
+  // `cookSecondary` is its quiet partner on Ink: outlined, so Previous no
   // longer matches the primary's light fill and Finish reads as the action.
   variant: 'primary' | 'secondary' | 'cookPrimary' | 'cookSecondary';
   label: string;
@@ -50,7 +50,7 @@ export function Button({
     variant === 'primary'
       ? 'cream'
       : variant === 'cookPrimary'
-        ? 'pine'
+        ? 'ink'
         : variant === 'cookSecondary'
           ? 'cream'
           : 'ink';

@@ -110,9 +110,9 @@ export function ProfileScreen() {
               same avatar as Home's header. */}
           <View style={styles.avatar}>
             {initial ? (
-              <Text role="headline" color="pine" style={styles.avatarInitial}>{initial}</Text>
+              <Text role="headline" color="ink" style={styles.avatarInitial}>{initial}</Text>
             ) : prefs !== null ? (
-              <ChefHat size={28} color={colors.pine} strokeWidth={1.5} />
+              <ChefHat size={28} color={colors.ink} strokeWidth={1.5} />
             ) : null}
           </View>
           <View style={{ height: spacing.md }} />
@@ -127,7 +127,7 @@ export function ProfileScreen() {
             {displayName ? (
               <Text role="headline" align="center" numberOfLines={1}>{displayName}</Text>
             ) : prefs !== null ? (
-              <Text role="headline" color="oliveDark" align="center" numberOfLines={1}>
+              <Text role="headline" color="mute" align="center" numberOfLines={1}>
                 Add your name
               </Text>
             ) : (
@@ -136,7 +136,7 @@ export function ProfileScreen() {
             )}
           </Pressable>
           <View style={{ height: spacing.xs }} />
-          <Text role="caption" color="oliveDark" align="center">{PROFILE_TAGLINE}</Text>
+          <Text role="caption" color="mute" align="center">{PROFILE_TAGLINE}</Text>
         </View>
 
         {/* ── Stats row ────────────────────────────────────────────── */}
@@ -152,7 +152,7 @@ export function ProfileScreen() {
                 <Skeleton height={28} width={40} />
               </View>
             )}
-            <Text role="caption" color="oliveDark" align="center">Recipes</Text>
+            <Text role="caption" color="mute" align="center">Recipes</Text>
           </View>
 
           <View style={styles.statDivider} />
@@ -168,7 +168,7 @@ export function ProfileScreen() {
               </View>
             )}
             {/* Was a hardcoded "0 Collections" for a feature that doesn't exist. */}
-            <Text role="caption" color="oliveDark" align="center">Cooked</Text>
+            <Text role="caption" color="mute" align="center">Cooked</Text>
           </View>
 
           <View style={styles.statDivider} />
@@ -183,7 +183,7 @@ export function ProfileScreen() {
                 <Skeleton height={28} width={40} />
               </View>
             )}
-            <Text role="caption" color="oliveDark" align="center">This week</Text>
+            <Text role="caption" color="mute" align="center">This week</Text>
           </View>
         </View>
 
@@ -250,7 +250,7 @@ export function ProfileScreen() {
         </View>
         <View style={{ height: spacing.md }} />
         <View style={styles.paddingH}>
-          <Text role="caption" color="oliveDark">
+          <Text role="caption" color="mute">
             Your recipes are stored on this iPhone. Deleting the app deletes them. Export a backup
             anytime.
           </Text>
@@ -261,7 +261,7 @@ export function ProfileScreen() {
             isLast
           />
           {!hasRecipes && libraryReady && (
-            <Text role="caption" color="oliveDark">
+            <Text role="caption" color="mute">
               Import a recipe to export a backup.
             </Text>
           )}
@@ -301,7 +301,7 @@ export function ProfileScreen() {
 
         {/* App version, for support emails and TestFlight feedback. */}
         <View style={{ height: spacing.lg }} />
-        <Text role="caption" color="oliveDark" align="center">
+        <Text role="caption" color="mute" align="center">
           {`Mesa ${Constants.expoConfig?.version ?? ''}${
             Constants.expoConfig?.ios?.buildNumber ? ` (${Constants.expoConfig.ios.buildNumber})` : ''
           }`}
@@ -315,7 +315,7 @@ export function ProfileScreen() {
               onPress={() => navigation.navigate('Showcase')}
               style={({ pressed }) => [styles.centerLink, pressed && { opacity: 0.6 }]}
             >
-              <Text role="caption" color="oliveDark" align="center">Component Showcase</Text>
+              <Text role="caption" color="mute" align="center">Component Showcase</Text>
             </Pressable>
           </>
         )}

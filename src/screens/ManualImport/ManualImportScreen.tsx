@@ -106,7 +106,7 @@ export function ManualImportScreen() {
               <Text role="headline">Type or paste your recipe</Text>
 
               <View style={{ height: spacing.sm }} />
-              <Text role="caption" color="oliveDark">
+              <Text role="caption" color="mute">
                 Paste from anywhere — Mesa will structure it for you.
               </Text>
 
@@ -118,7 +118,7 @@ export function ManualImportScreen() {
                 placeholder={
                   'Paste the full recipe here — title, ingredients, and steps.\n\nFormatting does not matter.'
                 }
-                placeholderTextColor={colors.oliveDark}
+                placeholderTextColor={colors.mute}
                 multiline
                 textAlignVertical="top"
                 maxLength={MAX_MANUAL_TEXT_CHARS}
@@ -131,7 +131,7 @@ export function ManualImportScreen() {
               {/* Counter appears only near the cap — see COUNTER_VISIBLE_AT. */}
               {showCounter && (
                 <View style={styles.counterRow}>
-                  <Text role="caption" color={atLimit ? 'terracotta' : 'oliveDark'}>
+                  <Text role="caption" color={atLimit ? 'terracotta' : 'mute'}>
                     {atLimit
                       ? `Character limit reached (${MAX_MANUAL_TEXT_CHARS.toLocaleString()})`
                       : `${text.length.toLocaleString()} / ${MAX_MANUAL_TEXT_CHARS.toLocaleString()}`}
@@ -156,7 +156,7 @@ export function ManualImportScreen() {
                       <Text role="body" style={styles.errorTitle}>
                         {importError}
                       </Text>
-                      <Text role="caption" color="oliveDark" style={{ marginTop: spacing.xs }}>
+                      <Text role="caption" color="mute" style={{ marginTop: spacing.xs }}>
                         Check the text and try again.
                       </Text>
                     </View>
@@ -167,7 +167,7 @@ export function ManualImportScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Dismiss error"
                     >
-                      <X size={18} color={colors.oliveDark} strokeWidth={1.5} />
+                      <X size={18} color={colors.mute} strokeWidth={1.5} />
                     </Pressable>
                   </View>
                 </View>
@@ -180,7 +180,7 @@ export function ManualImportScreen() {
         {isImporting && (
           <View style={styles.loadingOverlay} pointerEvents="auto">
             <ActivityIndicator size="large" color={colors.terracotta} />
-            <Text role="caption" color="oliveDark" style={{ marginTop: spacing.md }}>
+            <Text role="caption" color="mute" style={{ marginTop: spacing.md }}>
               Reading the recipe…
             </Text>
           </View>

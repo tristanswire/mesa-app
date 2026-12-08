@@ -115,7 +115,7 @@ export function AhaMomentScreen() {
                 <View style={[styles.bar, { width: '60%' }]} />
               </View>
             </View>
-            <Text role="caption" color="oliveDark">Any recipe site</Text>
+            <Text role="caption" color="mute">Any recipe site</Text>
           </View>
 
           {/* AFTER column — two stacked containers */}
@@ -127,9 +127,9 @@ export function AhaMomentScreen() {
               <View style={styles.afterTopContent}>
                 <RNText style={styles.recipeTitle}>Harissa Chicken</RNText>
                 <View style={styles.ingredientList}>
-                  <Text role="caption" color="oliveDark">2 tbsp olive oil</Text>
-                  <Text role="caption" color="oliveDark">3 cloves garlic</Text>
-                  <Text role="caption" color="oliveDark">1 lb chicken thighs</Text>
+                  <Text role="caption" color="mute">2 tbsp olive oil</Text>
+                  <Text role="caption" color="mute">3 cloves garlic</Text>
+                  <Text role="caption" color="mute">1 lb chicken thighs</Text>
                 </View>
               </View>
 
@@ -139,7 +139,7 @@ export function AhaMomentScreen() {
               </View>
             </View>
 
-            {/* Bottom container — Pine, Cook Mode step card fragment */}
+            {/* Bottom container — Ink, Cook Mode step card fragment */}
             <View style={styles.afterBottom}>
               <RNText style={styles.stepLabel}>STEP 1</RNText>
               <View style={styles.stepTextRow}>
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   },
   beforeLabel: {
     letterSpacing: 1,
-    color: colors.oliveDark,
+    color: colors.mute,
     fontWeight: '600',
     marginBottom: spacing.sm,
   },
@@ -284,9 +284,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.ink,
   },
-  // Bottom — Pine, Cook Mode step card fragment; minHeight keeps block from feeling too small
+  // Bottom — Ink, Cook Mode step card fragment; minHeight keeps block from feeling too small
   afterBottom: {
-    backgroundColor: colors.pine,
+    backgroundColor: colors.ink,
     padding: spacing.base,
     minHeight: 120,
   },
@@ -295,10 +295,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 14,
     letterSpacing: 1,
-    // MESA-008: was Clay (decorative-only, fails AA). This label sits on Pine,
-    // where Olive Dark would be 1.45:1; Sage is the muted-on-Pine token
-    // (5.58:1).
-    color: colors.sage,
+    // MESA-008: was Clay (decorative-only, fails AA). This label sits on Ink,
+    // where mute would be 2.3:1; muteOnDark is the muted-on-Ink token
+    // (10.05:1).
+    color: colors.muteOnDark,
     textTransform: 'uppercase',
     marginBottom: 4,
   },
@@ -326,6 +326,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
     fontSize: 11,
     lineHeight: 14,
-    color: colors.pine,
+    color: colors.ink,
   },
 });

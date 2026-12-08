@@ -60,9 +60,9 @@ const BANK_TILES: {
 }[] = [
   { key: 'breakfast', icon: Sun, badge: colors.clay, iconColor: colors.white },
   { key: 'dinner', icon: Utensils, badge: colors.terracotta, iconColor: colors.white },
-  { key: 'under30', icon: Clock, badge: colors.pine, iconColor: colors.oat },
+  { key: 'under30', icon: Clock, badge: colors.ink, iconColor: colors.oat },
   { key: 'dessert', icon: Cake, badge: colors.oat, iconColor: colors.terracotta },
-  { key: 'sides', icon: Soup, badge: colors.olive, iconColor: colors.white },
+  { key: 'sides', icon: Soup, badge: colors.mute, iconColor: colors.white },
   // Not a bookmark: that glyph is the Recipes tab icon right below.
   { key: 'neverCooked', icon: Sparkles, badge: colors.ink, iconColor: colors.oat },
 ];
@@ -100,7 +100,7 @@ export function HomeScreen() {
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
   // Tabs stay mounted, so a StatusBar here would outlive the visit. Home is the
-  // only tab with a dark (Pine) top, so it claims "light" only while focused.
+  // only tab with a dark (Ink) top, so it claims "light" only while focused.
   const isFocused = useIsFocused();
 
   const { lastCooked, lastCookedAt, recipes, ready } = useHomeData();
@@ -152,11 +152,11 @@ export function HomeScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + CAPSULE_NAV_CLEARANCE }}
       >
-        {/* Pine behind the top overscroll, so pulling down doesn't expose Cream
+        {/* Ink behind the top overscroll, so pulling down doesn't expose Cream
             above the header. */}
         <View style={styles.overscrollBackdrop} />
 
-        {/* ── Header (Pine) ───────────────────────────────────────────── */}
+        {/* ── Header (Ink) ────────────────────────────────────────────── */}
         <View
           style={[
             styles.header,
@@ -171,7 +171,7 @@ export function HomeScreen() {
                 the plain greeting and then add the name. */}
             <Text
               role="body"
-              color="sage"
+              color="muteOnDark"
               style={prefs === null ? styles.greetingHidden : styles.greeting}
               numberOfLines={1}
             >
@@ -185,11 +185,11 @@ export function HomeScreen() {
               style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
             >
               {initial ? (
-                <Text role="body" color="pine" style={styles.avatarInitial} maxFontSizeMultiplier={1.2}>
+                <Text role="body" color="ink" style={styles.avatarInitial} maxFontSizeMultiplier={1.2}>
                   {initial}
                 </Text>
               ) : prefs !== null ? (
-                <ChefHat size={18} color={colors.pine} strokeWidth={1.5} />
+                <ChefHat size={18} color={colors.ink} strokeWidth={1.5} />
               ) : null}
             </Pressable>
           </View>
@@ -207,8 +207,8 @@ export function HomeScreen() {
             accessibilityHint="Opens search in Recipes"
             style={({ pressed }) => [styles.searchBar, pressed && styles.pressed]}
           >
-            <Search size={18} color={colors.oliveDark} strokeWidth={1.6} />
-            <Text role="body" color="oliveDark" style={styles.searchPlaceholder} numberOfLines={1}>
+            <Search size={18} color={colors.mute} strokeWidth={1.6} />
+            <Text role="body" color="mute" style={styles.searchPlaceholder} numberOfLines={1}>
               Search recipes or ingredients
             </Text>
           </Pressable>
@@ -395,10 +395,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1000,
-    backgroundColor: colors.pine,
+    backgroundColor: colors.ink,
   },
   header: {
-    backgroundColor: colors.pine,
+    backgroundColor: colors.ink,
     paddingHorizontal: HEADER_GUTTER,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,

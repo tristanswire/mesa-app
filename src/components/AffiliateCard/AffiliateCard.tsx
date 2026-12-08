@@ -111,7 +111,7 @@ export function AffiliateCard({
           Lucide icon keyed off the product name stays consistent across all
           cards. */}
       <View style={styles.thumbnail}>
-        <Icon size={28} strokeWidth={1.5} color={colors.oliveDark} />
+        <Icon size={28} strokeWidth={1.5} color={colors.mute} />
       </View>
 
       {/* Text stack */}
@@ -126,8 +126,9 @@ export function AffiliateCard({
         </Text>
       </View>
 
-      {/* Partner CTA */}
-      <Text role="caption" color="terracotta" style={styles.partner}>
+      {/* Partner CTA. Terracotta is 1.55:1 on the dark raised card; muteOnDark
+          is 7.12:1 there (Clay would be 4.34:1, under AA at caption size). */}
+      <Text role="caption" color={isDark ? 'muteOnDark' : 'terracotta'} style={styles.partner}>
         {`via ${partner} →`}
       </Text>
 
@@ -136,7 +137,7 @@ export function AffiliateCard({
         <ExternalLink
           size={12}
           strokeWidth={1.5}
-          color={isDark ? colors.creamMuted : colors.oliveDark}
+          color={isDark ? colors.muteOnDark : colors.mute}
         />
       </View>
     </Pressable>
@@ -156,7 +157,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.oat,
   },
   cardDark: {
-    // cream at 8% over pine — "raised card" effect without a new token
+    // cream at 12% over ink — "raised card" effect without a new token
     backgroundColor: 'rgba(247, 242, 234, 0.12)',
   },
   thumbnail: {

@@ -105,7 +105,7 @@ export function ShowcaseScreen() {
         {TYPE_SAMPLES.map(({ role, sample }) => {
           const isCookMode = role.startsWith('cookMode');
           return (
-            <View key={role} style={[styles.typeRow, isCookMode && { backgroundColor: colors.pine }]}>
+            <View key={role} style={[styles.typeRow, isCookMode && { backgroundColor: colors.ink }]}>
               <Text role={role}>{sample}</Text>
               <RNText style={styles.roleLabel}>{role}</RNText>
             </View>
@@ -148,8 +148,8 @@ export function ShowcaseScreen() {
           <IconButton icon={Home} onPress={() => {}} size="md" accessibilityLabel="Go home (medium)" />
           <IconButton icon={Home} onPress={() => {}} size="lg" accessibilityLabel="Go home (large)" />
           <IconButton icon={Bookmark} onPress={() => {}} variant="filled" accessibilityLabel="Bookmark (filled)" />
-          <View style={{ backgroundColor: colors.pine, borderRadius: radii.pill }}>
-            <IconButton icon={Home} onPress={() => {}} tint="cream" accessibilityLabel="Go home (on pine)" />
+          <View style={{ backgroundColor: colors.ink, borderRadius: radii.pill }}>
+            <IconButton icon={Home} onPress={() => {}} tint="cream" accessibilityLabel="Go home (on ink)" />
           </View>
         </View>
 
@@ -197,7 +197,7 @@ export function ShowcaseScreen() {
           nextPreview="Stir in the cream and reduce heat to low."
         />
         <View style={{ height: spacing.sm }} />
-        <Text role="caption" color="oliveDark">Timer token — inactive (top) vs. active (bottom)</Text>
+        <Text role="caption" color="mute">Timer token — inactive (top) vs. active (bottom)</Text>
         <View style={{ height: spacing.md }} />
         <StepCard
           stepNumber={1} totalSteps={3} theme="light"
@@ -238,9 +238,9 @@ export function ShowcaseScreen() {
         <View style={{ height: spacing.xs }} />
         <ProgressBar progress={1} />
         <View style={{ height: spacing.md }} />
-        <Text role="caption">Olive tint</Text>
+        <Text role="caption">Mute tint</Text>
         <View style={{ height: spacing.xs }} />
-        <ProgressBar progress={0.65} tint="olive" height={8} />
+        <ProgressBar progress={0.65} tint="mute" height={8} />
 
         <Divider />
         <SectionLabel>CAPSULE NAV</SectionLabel>
@@ -288,11 +288,11 @@ const styles = StyleSheet.create({
   swatchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   swatchItem: { alignItems: 'center', gap: spacing.xs },
   swatch: { width: 60, height: 60, borderRadius: radii.md },
-  swatchLabel: { fontFamily: 'Inter_400Regular', fontSize: 10, color: colors.oliveDark, textAlign: 'center' },
+  swatchLabel: { fontFamily: 'Inter_400Regular', fontSize: 10, color: colors.mute, textAlign: 'center' },
   typeRow: { marginTop: spacing.md, padding: spacing.sm, borderRadius: radii.sm, gap: 2 },
   roleLabel: { fontFamily: 'Inter_400Regular', fontSize: 10, color: colors.clay, marginTop: 2 },
   spacingRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md },
-  spacingLabel: { fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.oliveDark, width: 110 },
+  spacingLabel: { fontFamily: 'Inter_400Regular', fontSize: 12, color: colors.mute, width: 110 },
   spacingBar: { backgroundColor: colors.terracotta, borderRadius: radii.sm, flex: 1, marginLeft: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' },
   gridRow: { flexDirection: 'row', gap: spacing.md },

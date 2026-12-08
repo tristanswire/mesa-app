@@ -116,7 +116,7 @@ export function PrepModeScreen() {
           </View>
           <Text role="display" align="center">No prep needed.</Text>
           <View style={{ height: spacing.sm }} />
-          <Text role="body" color="oliveDark" align="center" style={styles.emptySubtitle}>
+          <Text role="body" color="mute" align="center" style={styles.emptySubtitle}>
             Heat up your tools and let&apos;s go.
           </Text>
         </View>
@@ -194,7 +194,7 @@ export function PrepModeScreen() {
           </View>
           <View style={styles.calloutTextStack}>
             <Text role="body" style={{ fontWeight: '600' }}>Before you start cooking</Text>
-            <Text role="caption" color="oliveDark">
+            <Text role="caption" color="mute">
               Complete these steps before the heat goes on. Mesa detected them automatically.
             </Text>
           </View>

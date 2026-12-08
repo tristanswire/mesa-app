@@ -391,7 +391,7 @@ export function RecipeDetailScreen() {
         {/* ── Metadata ───────────────────────────────────────────────── */}
         <View style={styles.section}>
           <View style={styles.metaRow}>
-            <Text role="caption" color="oliveDark">
+            <Text role="caption" color="mute">
               {recipe.duration} · {servingsLabel}
             </Text>
             <Pressable
@@ -416,7 +416,7 @@ export function RecipeDetailScreen() {
               <View style={styles.tagRow}>
                 {recipe.tags.map((tag) => (
                   <View key={tag} style={styles.tagChip}>
-                    <Text role="caption" color="oliveDark">{tag}</Text>
+                    <Text role="caption" color="mute">{tag}</Text>
                   </View>
                 ))}
               </View>
@@ -536,7 +536,7 @@ export function RecipeDetailScreen() {
           hitSlop={4}
           style={({ pressed }) => [styles.floatingButton, pressed && { opacity: 0.7 }]}
         >
-          <ChevronLeft size={22} color={colors.pine} strokeWidth={2} />
+          <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
         </Pressable>
         <Pressable
           onPress={() => setMenuOpen(true)}
@@ -545,7 +545,7 @@ export function RecipeDetailScreen() {
           hitSlop={4}
           style={({ pressed }) => [styles.floatingButton, pressed && { opacity: 0.7 }]}
         >
-          <MoreHorizontal size={22} color={colors.pine} strokeWidth={2} />
+          <MoreHorizontal size={22} color={colors.ink} strokeWidth={2} />
         </Pressable>
       </View>
 

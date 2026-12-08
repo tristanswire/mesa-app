@@ -69,7 +69,7 @@ export function DisplayNameScreen() {
             accessibilityLabel="Your first name"
           />
           <View style={{ height: spacing.sm }} />
-          <Text role="caption" color="oliveDark">
+          <Text role="caption" color="mute">
             Used in your Home greeting. It stays on this iPhone. Leave it blank to remove it.
           </Text>
           {failed && (

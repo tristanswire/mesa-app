@@ -14,7 +14,7 @@ When invoked you receive a spec and a list of changed files.
 3. Check the change against:
    - The spec, item by item. Is every item done? Is anything outside the spec changed?
    - ACCEPTANCE_CRITERIA.md. Flag any REGRESSED or OUT-OF-SCOPE-LEAK.
-   - V2 tokens: Cream #F7F2EA, Oat #E9DDCF, Clay #C98F63 (decorative only), Terracotta #8A3A1E, Olive Dark #4F5840, Pine #364032, Ink #1F1C19, Inter, Lucide at 1.5 stroke. Flag hardcoded colors that bypass the theme, and any retired tokens.
+   - V2 tokens: Cream #F7F2EA, Oat #E9DDCF, Clay #C98F63 (decorative only), Terracotta #8A3A1E, Mute #5E544B (replaces Olive Dark), Ink #1F1C19 (also the dark surface; replaces Pine), muteOnDark #CFC6BA (secondary text on Ink), Inter, Lucide at 1.5 stroke. Flag hardcoded colors that bypass the theme, and any retired tokens.
    - The BUGS.md watch list.
    - Inline ingredient chips in Cook Mode must stay inside the step sentence.
 4. Do not trust comments or summaries. Verify in the code.

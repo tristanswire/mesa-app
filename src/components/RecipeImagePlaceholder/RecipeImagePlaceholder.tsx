@@ -32,11 +32,11 @@ export function RecipeImagePlaceholder({
       ]}
     >
       {showAddPhoto ? (
-        // Olive Dark on Oat (5.0:1) — passes AA for the caption and the 3:1
+        // mute on Oat (5.52:1) — passes AA for the caption and the 3:1
         // non-text minimum for the icon.
         <View style={styles.addPhoto}>
-          <Camera size={28} strokeWidth={1.5} color={colors.oliveDark} />
-          <Text role="caption" color="oliveDark" align="center">
+          <Camera size={28} strokeWidth={1.5} color={colors.mute} />
+          <Text role="caption" color="mute" align="center">
             Add a photo
           </Text>
         </View>

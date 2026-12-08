@@ -34,7 +34,7 @@ export function ValuePropScreen() {
           Turn any recipe into a clean, step-by-step cooking experience.
         </Text>
         <View style={{ height: spacing.base }} />
-        <Text role="caption" color="oliveDark" align="center">
+        <Text role="caption" color="mute" align="center">
           No ads. No scrolling. Just the recipe.
         </Text>
       </View>
@@ -52,7 +52,7 @@ export function ValuePropScreen() {
           onPress={() => navigation.navigate('AhaMoment')}
         />
         <View style={{ height: spacing.sm }} />
-        <Text role="caption" color="oliveDark" align="center">Takes 30 seconds.</Text>
+        <Text role="caption" color="mute" align="center">Takes 30 seconds.</Text>
       </View>
     </View>
   );

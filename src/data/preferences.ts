@@ -20,7 +20,7 @@ export type UserPreferences = {
   measurementSystem: MeasurementSystem;
   /** First name for the Home greeting and avatars; null until the user adds one. */
   displayName: string | null;
-  /** Cook Mode's remembered light/dark choice; null means never toggled (Pine dark). */
+  /** Cook Mode's remembered light/dark choice; null means never toggled (Ink dark). */
   cookModeTheme: CookModeThemePreference | null;
 };
 

@@ -39,8 +39,8 @@ import { colors, radii, shadows, spacing } from '../../theme';
  * finishing a cook doesn't flash a different surface than the one just used.
  *
  * Light values are chosen for contrast, not symmetry: dark mode's muted
- * secondary text (`creamMuted`, 45% cream on Pine) has no compliant analog on
- * Cream — `inkMuted` lands near 2.3:1 — so light mode uses Olive Dark (6.72:1
+ * secondary text (`muteOnDark` on Ink, 10.05:1) has no light analog on
+ * Cream — `inkMuted` lands near 2.3:1 — so light mode uses mute (6.62:1
  * on Cream) for secondary text and for the unfilled stars, which as 32pt
  * non-text UI still need 3:1.
  */
@@ -60,21 +60,21 @@ type PostCookTheme = {
   cardTheme: 'light' | 'dark';
   barBorder: string;
   // Same rule as Cook Mode (MESA-014): `cookPrimary` is a Cream fill built for
-  // Pine, so on a Cream background it would render invisible.
+  // Ink, so on a Cream background it would render invisible.
   primaryButtonVariant: ButtonProps['variant'];
 };
 
 const POST_COOK_THEMES: Record<'dark' | 'light', PostCookTheme> = {
   dark: {
-    background: colors.pine,
+    background: colors.ink,
     statusBarStyle: 'light',
     closeTint: 'cream',
     headingColor: 'cream',
-    secondaryColor: 'creamMuted',
-    sectionLabelColor: 'oat',
-    mutedIcon: colors.creamMuted,
+    secondaryColor: 'muteOnDark',
+    sectionLabelColor: 'muteOnDark',
+    mutedIcon: colors.muteOnDark,
     celebrationBg: colors.cream,
-    notesBg: colors.pine,
+    notesBg: colors.ink,
     notesBorder: 'rgba(233, 221, 207, 0.2)',
     notesText: colors.cream,
     cardTheme: 'dark',
@@ -84,11 +84,11 @@ const POST_COOK_THEMES: Record<'dark' | 'light', PostCookTheme> = {
   light: {
     background: colors.cream,
     statusBarStyle: 'dark',
-    closeTint: 'oliveDark',
+    closeTint: 'mute',
     headingColor: 'ink',
-    secondaryColor: 'oliveDark',
-    sectionLabelColor: 'oliveDark',
-    mutedIcon: colors.oliveDark,
+    secondaryColor: 'mute',
+    sectionLabelColor: 'mute',
+    mutedIcon: colors.mute,
     // Oat keeps the badge visible against Cream; the check stays Terracotta.
     celebrationBg: colors.oat,
     notesBg: colors.oat,

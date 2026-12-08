@@ -15,7 +15,7 @@ export interface TimerTokenProps {
 
 // Larger, non-bold pill that reads as a clear button affordance while still
 // flowing inline with the surrounding 20pt body text. Idle background flips by
-// surface — Oat on Pine, Terracotta on Cream — so the pill always has enough
+// surface — Oat on Ink, Terracotta on Cream — so the pill always has enough
 // contrast against the page. Running state is Terracotta in both modes so a
 // counting-down timer reads the same regardless of theme.
 export function TimerToken({
@@ -90,11 +90,11 @@ function colorsForState(
     return { bg: colors.terracotta, fg: colors.cream };
   }
   if (status === 'completed') {
-    return { bg: colors.olive, fg: colors.cream };
+    return { bg: colors.mute, fg: colors.cream };
   }
   // Idle — flips by surface so the pill always reads
   return theme === 'dark'
-    ? { bg: colors.oat, fg: colors.pine }
+    ? { bg: colors.oat, fg: colors.ink }
     : { bg: colors.terracotta, fg: colors.cream };
 }
 

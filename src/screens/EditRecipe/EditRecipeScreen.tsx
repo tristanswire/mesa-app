@@ -119,7 +119,7 @@ export function EditRecipeScreen() {
             hitSlop={8}
             style={styles.headerAction}
           >
-            <Text role="body" color="oliveDark">Cancel</Text>
+            <Text role="body" color="mute">Cancel</Text>
           </Pressable>
           <Text role="body" style={styles.headerTitle}>Edit Recipe</Text>
           <Pressable
@@ -192,7 +192,7 @@ export function EditRecipeScreen() {
             <View style={{ height: spacing.lg }} />
             <SectionLabel>INGREDIENTS</SectionLabel>
             <View style={{ height: spacing.sm }} />
-            <Text role="caption" color="oliveDark">
+            <Text role="caption" color="mute">
               Amount on the left, then the ingredient. Add a comma for prep: “garlic, grated”.
             </Text>
             <View style={{ height: spacing.md }} />
@@ -285,7 +285,7 @@ function SmallIcon({
       hitSlop={4}
       style={({ pressed }) => [styles.smallIcon, pressed && { opacity: 0.6 }]}
     >
-      <Icon size={16} color={disabled ? colors.oat : colors.oliveDark} strokeWidth={2} />
+      <Icon size={16} color={disabled ? colors.oat : colors.mute} strokeWidth={2} />
     </Pressable>
   );
 }
