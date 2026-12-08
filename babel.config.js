@@ -7,8 +7,9 @@ module.exports = function (api) {
   const plugins = [['inline-import', { extensions: ['.sql'] }]];
 
   // Release bundles drop console.log / info / debug (and the like), so nothing
-  // chatty ships. `error` and `warn` stay: Sentry records them as breadcrumbs
-  // and they're the only logging a production build should have.
+  // chatty ships. `error` and `warn` stay as the only logging a production
+  // build should have. Sentry drops console breadcrumbs (lib/sentryScrub), since
+  // a logged drizzle error can carry SQL parameters.
   if (isProduction) {
     plugins.push(['transform-remove-console', { exclude: ['error', 'warn'] }]);
   }

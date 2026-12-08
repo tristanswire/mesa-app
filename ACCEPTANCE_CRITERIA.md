@@ -215,6 +215,14 @@ These were flagged "Missing" in the April report. The audit must explicitly conf
 
 ---
 
+## 6a. Privacy (🟢 + 🟡)
+
+- 🟢 6a.1 — No user content (recipe titles, notes, ingredients, names, SQL) in any Sentry event or breadcrumb. Enforced in `src/lib/sentryScrub.ts` (Deno tests beside it), wired in `src/monitoring/sentry.ts`: console breadcrumbs dropped; touch/UI keep component names only; navigation keeps route names only; HTTP keeps method, host and status only; exception text with SQL or drizzle parameters becomes the error class name; `request`, `user`, `extra` and the device name dropped.
+- 🟢 6a.2 — `sendDefaultPii`, `attachScreenshot`, `attachViewHierarchy` false; no Session Replay; native iOS auto and network breadcrumbs off. Flag any change to these as REGRESSED.
+- 🟡 6a.3 — Confirm on a release build by reading a raw Sentry event after touching a recipe door and forcing a drizzle error.
+
+---
+
 ## 7. Launch-Blocking Checklist (the "can we expand beta" gate)
 
 - 🟡 7.1 — JWT reverted to legacy keys and validated clean (gates external TestFlight)

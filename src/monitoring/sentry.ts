@@ -3,6 +3,21 @@ import Constants from 'expo-constants';
 import { formatRelease, scrubBreadcrumb, scrubEvent } from '../lib/sentryScrub';
 
 /**
+ * Options the native iOS SDK reads at start-up that the JS option type does not
+ * list (they are forwarded to it as they are). Its automatic breadcrumbs
+ * (network requests with full URLs, UIControl touches, view controllers) are
+ * merged into native crash reports without passing through beforeBreadcrumb,
+ * so they are off. JS breadcrumbs, already scrubbed, still reach native
+ * reports. Key names checked against sentry-cocoa 8.56.1 (pinned by
+ * @sentry/react-native 7.2.0, SentyOptionsInternal.m). The spread skips type
+ * checking, so re-check them on any Sentry SDK upgrade.
+ */
+const NATIVE_PRIVACY_OPTIONS = {
+  enableAutoBreadcrumbTracking: false,
+  enableNetworkBreadcrumbs: false,
+};
+
+/**
  * Crash and performance reporting. Call once, before the first render.
  *
  * Off unless this is a release build AND `EXPO_PUBLIC_SENTRY_DSN` was baked in,
@@ -10,8 +25,12 @@ import { formatRelease, scrubBreadcrumb, scrubEvent } from '../lib/sentryScrub';
  * send anything. Source maps are uploaded at build time by the Sentry Expo
  * plugin using SENTRY_AUTH_TOKEN (an EAS secret); nothing secret is read here.
  *
- * Deliberately not enabled: session replay, screenshots, view hierarchy, user
- * identity, and the share extension (it never imports this file).
+ * Privacy: no user content (recipe titles, notes, ingredients, names, SQL)
+ * may leave the phone. The options below turn off everything that could carry
+ * it (PII, screenshots, view hierarchy, Session Replay, failed-request
+ * capture, interaction spans, the native SDK's own breadcrumbs), and
+ * lib/sentryScrub cleans every event, transaction and breadcrumb that is left.
+ * The share extension never imports this file.
  */
 export function initSentry(): void {
   const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
@@ -31,26 +50,37 @@ export function initSentry(): void {
   const profile = typeof rawProfile === 'string' && rawProfile ? rawProfile : undefined;
 
   Sentry.init({
+    ...NATIVE_PRIVACY_OPTIONS,
     dsn,
     enabled: !__DEV__ && !!dsn,
     environment: profile ?? (__DEV__ ? 'development' : 'unknown'),
     release: build?.release,
     dist: build?.dist,
     tracesSampleRate: 0.1,
+    // No user email or IP: the SDK neither attaches them nor asks Sentry to
+    // infer the IP. scrubEvent drops `user` from JS events; native crash
+    // reports and sessions still carry the SDK's random install id.
     sendDefaultPii: false,
+    attachScreenshot: false,
+    attachViewHierarchy: false,
+    // No Session Replay: no replaysSessionSampleRate / replaysOnErrorSampleRate
+    // and no replay integration. Keep it that way.
+    enableCaptureFailedRequests: false,
+    enableUserInteractionTracing: false,
     // Recipes stay on the phone: strip anything that could carry their text.
     beforeSend: (event) => scrubEvent(event),
     beforeSendTransaction: (event) => scrubEvent(event),
+    // A null return drops the breadcrumb (every console breadcrumb, for one).
     beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
   });
 }
 
-export type HomeDataQuery = 'recipes' | 'cooks';
+export type HomeDataQuery = 'recipes' | 'cooks' | 'user-id';
 
 /**
- * Reports a failed Home live query (Home then falls back to the first-run or
- * nothing-cooked doors). The event carries a fixed message and three tags:
- * `area=home-data`, which query failed, and the error's class name (tags, not
+ * Reports a failed Home read: one of the live queries, or the user id from
+ * storage (Home then falls back to the first-run or nothing-cooked doors).
+ * The event carries a fixed message and three tags: `area=home-data`, which query failed, and the error's class name (tags, not
  * `extra`, because scrubEvent drops `extra`). Never the original error:
  * a drizzle query error embeds the SQL and its parameters, and Mesa's events
  * hold no recipe content or user identity. No `cause` either, since Sentry

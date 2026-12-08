@@ -106,7 +106,11 @@ export function useCurrentUserId(): { userId: string | null; resolved: boolean }
   useEffect(() => {
     getCurrentUserId()
       .then((userId) => setState({ userId, resolved: true }))
-      .catch(() => setState({ userId: null, resolved: true }));
+      .catch((error: unknown) => {
+        // Reported like the Home data errors, then Home falls back to first-run.
+        reportHomeDataError('user-id', error);
+        setState({ userId: null, resolved: true });
+      });
   }, []);
   return state;
 }
