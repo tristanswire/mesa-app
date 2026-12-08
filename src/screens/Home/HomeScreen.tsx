@@ -50,8 +50,6 @@ const CARD_OVERLAP = 34;
 const GRID_GAP = 10;
 const BANK_TOP = 28;
 
-const HEADER_CHIPS: BankFilterKey[] = ['under30', 'weeknight', 'breakfast', 'dessert'];
-
 // Badge colors come in pairs picked for the icon on its fill. The icons are
 // decorative (the tile name labels them), which is what lets Clay carry one.
 const BANK_TILES: {
@@ -129,8 +127,7 @@ export function HomeScreen() {
   // number of recipes the tap shows.
   const counts = useMemo(() => {
     const result = {} as Record<BankFilterKey, number>;
-    const keys = new Set<BankFilterKey>([...BANK_TILES.map((t) => t.key), ...HEADER_CHIPS]);
-    for (const key of keys) {
+    for (const { key } of BANK_TILES) {
       result[key] = recipes.filter((r) =>
         matchesBankFilter(key, r, { tags: tagIndex.get(r.id) ?? [], cookedIds }),
       ).length;
@@ -215,29 +212,6 @@ export function HomeScreen() {
               Search recipes or ingredients
             </Text>
           </Pressable>
-
-          <View style={{ height: spacing.md }} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.chipsScroll}
-            contentContainerStyle={styles.chipsContent}
-          >
-            {/* Same rule as the tiles: no chip that leads to an empty list. */}
-            {(ready ? HEADER_CHIPS.filter((key) => counts[key] > 0) : HEADER_CHIPS).map((key) => (
-              <Pressable
-                key={key}
-                onPress={() => openRecipes({ filter: key })}
-                accessibilityRole="button"
-                accessibilityLabel={`Show ${BANK_FILTER_LABELS[key]} recipes`}
-                style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
-              >
-                <Text role="body" color="oat" style={styles.chipLabel}>
-                  {BANK_FILTER_LABELS[key]}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
         </View>
 
         {/* ── Last cooked ─────────────────────────────────────────────── */}
@@ -471,23 +445,6 @@ const styles = StyleSheet.create({
     flex: 1,
     ...font(15, '400', { lineHeight: 20 }),
   },
-  // Full-bleed: escapes the header gutter so chips scroll edge to edge.
-  chipsScroll: {
-    marginHorizontal: -HEADER_GUTTER,
-  },
-  chipsContent: {
-    paddingHorizontal: HEADER_GUTTER,
-    gap: spacing.sm,
-  },
-  chip: {
-    minHeight: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(233, 221, 207, 0.35)',
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  chipLabel: font(13, '500', { lineHeight: 18 }),
   // ── Last cooked ─────────────────────────────────────────────────────
   lastCard: {
     marginTop: -CARD_OVERLAP,

@@ -90,9 +90,10 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 Each screen: confirm it exists AND its defining elements are present. Structural where the element is static; behavioral where it implies a working data path.
 
 ### 3.1 Home (🟢 + 🟡)
-- Pine header with the greeting, avatar, headline, search bar and quick-filter chips
+- Pine header with the greeting, avatar, headline and search bar
+- ~~Quick-filter chips in the header~~ — **removed for V1** (simplify pass); single filter button planned for V1.1. Their absence is not a regression
 - "Last cooked" card (only when there is cook history) overlapping the header; leads the content (library-first, not discovery-first)
-- "Your bank" grid replaces the old row-based sections: two-column tiles (Breakfast, Dinner, Under 30 min, Dessert, Sides, Never cooked), each with a count. Tapping a tile opens Recipes with that filter applied. A category with no recipes has no tile (and no chip). There is no "Worth a try" / discovery row
+- "Your bank" grid replaces the old row-based sections: two-column tiles (Breakfast, Dinner, Under 30 min, Dessert, Sides, Never cooked), each with a count. Tapping a tile opens Recipes with that filter applied, shown as a "Showing: <label>" line with a "Show all" action. A category with no recipes has no tile. There is no "Worth a try" / discovery row
 - 🟡 Last-cooked actually reflects real cook history
 - 🟢 3.1.1 — Greeting reads "Good morning / afternoon / evening, <name>" when a name is set and the plain "Good morning / afternoon / evening" when not (5:00–11:59, 12:00–16:59, otherwise evening)
 - 🟡 3.1.2 — The greeting is computed from a time value that refreshes when Home gains focus and once a minute while focused, not on every render (MESA-011)
@@ -101,6 +102,7 @@ Each screen: confirm it exists AND its defining elements are present. Structural
 ### 3.2 Recipes / Library (🟢 + 🟡)
 - Search field
 - Recipe cards in a grid
+- ~~Filter and category pill rows (category, shortcut and auto-tag pills)~~ — **removed for V1** (simplify pass); single filter button planned for V1.1. Their absence is not a regression. Opening Home's search bar or "N recipes" link clears any tile filter
 - 🟡 Search returns matches on both tags AND ingredients (report if search is title-only)
 
 ### 3.3 Import (🟡 — this is a hot zone for bugs)

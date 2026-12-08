@@ -4,20 +4,11 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Bookmark, ChevronRight, Link, Search } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CAPSULE_NAV_CLEARANCE } from '../../components/CapsuleNav';
 import { EmptyState } from '../../components/EmptyState';
 import { Input } from '../../components/Input';
-import { Pill } from '../../components/Pill';
 import { RecipeCard } from '../../components/RecipeCard';
 import { Skeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
@@ -27,16 +18,9 @@ import {
   useRecipesList,
   useRecipeTagIndex,
 } from '../../data/hooks';
+import { RECIPE_CATEGORY_LABELS, type RecipeListItem } from '../../data/recipes';
 import {
-  RECIPE_CATEGORIES,
-  RECIPE_CATEGORY_LABELS,
-  type RecipeCategory,
-  type RecipeListItem,
-} from '../../data/recipes';
-import {
-  BANK_FILTER_CATEGORY,
   BANK_FILTER_LABELS,
-  BANK_SHORTCUT_FILTERS,
   matchesBankFilter,
   type BankFilterKey,
 } from '../../lib/bankFilters';
@@ -45,12 +29,6 @@ import { colors, radii, spacing } from '../../theme';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 type Route = RouteProp<TabsParamList, 'Recipes'>;
-
-// Filter pill row: "All", the three shortcut pills Home links to (Under 30
-// min, Weeknight, Never cooked — rules in lib/bankFilters), then the 9
-// user-assignable categories. Category is single-select; a shortcut toggles on
-// top of it. `recipe.tag` is only read through the Weeknight rule.
-type FilterValue = 'All' | RecipeCategory;
 
 const SPACER = { __spacer: true } as const;
 type GridItem = RecipeListItem | typeof SPACER;
@@ -62,25 +40,13 @@ function asTintKey(value: string | null): 'terracotta' | 'olive' | undefined {
 type HeaderProps = {
   searchQuery: string;
   onSearchChange: (text: string) => void;
-  activeFilter: FilterValue;
-  onFilterPress: (filter: FilterValue) => void;
-  /** Auto-tags present in the library, most common first. Empty hides the row. */
-  tags: string[];
-  activeTag: string | null;
-  onTagPress: (tag: string) => void;
-  /** Under 30 min / Weeknight / Never cooked — toggles, ANDed with the category. */
-  shortcut: BankFilterKey | null;
-  onShortcutPress: (key: BankFilterKey) => void;
   searchRef: React.Ref<TextInput>;
+  /** The "Your bank" tile Home opened this list with; null shows everything. */
+  homeFilter: BankFilterKey | null;
+  onClearHomeFilter: () => void;
   /** False while a filter applied from Home is in effect. */
   showAddCard: boolean;
   onAddPress: () => void;
-  /**
-   * Changes each time Home applies a filter. The row scrolls the selected pill
-   * into view only then; a pill tapped in the row is already on screen, and
-   * moving the row under the user's finger would be disorienting.
-   */
-  revealRequest: number | null;
 };
 
 // Import entry point for the Recipes screen (the other is the capsule nav's
@@ -110,41 +76,12 @@ function AddRecipeCard({ onPress }: { onPress: () => void }) {
 function ScreenHeader({
   searchQuery,
   onSearchChange,
-  activeFilter,
-  onFilterPress,
-  tags,
-  activeTag,
-  onTagPress,
-  shortcut,
-  onShortcutPress,
   searchRef,
+  homeFilter,
+  onClearHomeFilter,
   showAddCard,
   onAddPress,
-  revealRequest,
 }: HeaderProps) {
-  // Pill x-offsets, so a filter applied from Home (which may sit far right in
-  // the row) is scrolled into view instead of being selected off-screen.
-  const pillRowRef = useRef<ScrollView>(null);
-  const pillX = useRef(new Map<string, number>());
-  const activeKey = shortcut ?? activeFilter;
-  const pendingReveal = useRef(false);
-  useEffect(() => {
-    if (revealRequest === null) return;
-    const x = activeKey === 'All' ? 0 : pillX.current.get(activeKey);
-    if (x === undefined) {
-      // Not laid out yet; trackPill scrolls once it is.
-      pendingReveal.current = true;
-      return;
-    }
-    pillRowRef.current?.scrollTo({ x: Math.max(0, x - spacing.lg), animated: true });
-  }, [revealRequest]); // activeKey is read fresh; only a new Home request scrolls
-  const trackPill = (key: string) => (e: LayoutChangeEvent) => {
-    pillX.current.set(key, e.nativeEvent.layout.x);
-    if (pendingReveal.current && key === activeKey) {
-      pendingReveal.current = false;
-      pillRowRef.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - spacing.lg), animated: false });
-    }
-  };
   return (
     <View>
       <Text role="display">My Recipes</Text>
@@ -163,67 +100,29 @@ function ScreenHeader({
         accessibilityLabel="Search recipes"
         inputRef={searchRef}
       />
-      <View style={{ height: spacing.base }} />
-      {/* Full-bleed: negative margin escapes listContent paddingHorizontal */}
-      <ScrollView
-        ref={pillRowRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.pillsScroll}
-        contentContainerStyle={styles.pillsContent}
-      >
-        {/* "All" is active only when nothing at all narrows the list. */}
-        <Pill
-          label="All"
-          active={activeFilter === 'All' && shortcut === null}
-          onPress={() => onFilterPress('All')}
-        />
-        {BANK_SHORTCUT_FILTERS.map((key) => (
-          <View key={key} onLayout={trackPill(key)}>
-            <Pill
-              label={BANK_FILTER_LABELS[key]}
-              active={shortcut === key}
-              onPress={() => onShortcutPress(key)}
-            />
-          </View>
-        ))}
-        {RECIPE_CATEGORIES.map((category) => (
-          <View key={category} onLayout={trackPill(category)}>
-            <Pill
-              label={RECIPE_CATEGORY_LABELS[category]}
-              active={activeFilter === category}
-              onPress={() => onFilterPress(category)}
-            />
-          </View>
-        ))}
-      </ScrollView>
 
-      {/* Auto-tag row. Only recipes imported since tags shipped have any, so
-          this stays hidden for an untagged library rather than showing an
-          empty rail. Tapping the active tag clears it — there is no "All"
-          pill here because the category row above already owns that idiom. */}
-      {tags.length > 0 && (
-        <>
-          <View style={{ height: spacing.sm }} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.pillsScroll}
-            contentContainerStyle={styles.pillsContent}
+      {/* No filter rows on this screen (V1). A Home "Your bank" tile still
+          opens a narrowed list, so say which one and offer the way back. */}
+      {homeFilter && (
+        <View style={styles.homeFilterRow}>
+          <Text role="caption" color="oliveDark" style={styles.homeFilterLabel} numberOfLines={1}>
+            Showing: {BANK_FILTER_LABELS[homeFilter]}
+          </Text>
+          <Pressable
+            onPress={onClearHomeFilter}
+            accessibilityRole="button"
+            accessibilityLabel="Show all recipes"
+            hitSlop={12}
+            style={({ pressed }) => [styles.homeFilterClear, pressed && { opacity: 0.7 }]}
           >
-            {tags.map((tag) => (
-              <Pill
-                key={tag}
-                label={tag}
-                active={activeTag === tag}
-                onPress={() => onTagPress(tag)}
-              />
-            ))}
-          </ScrollView>
-        </>
+            <Text role="caption" color="terracotta" style={styles.clearLabel}>
+              Show all
+            </Text>
+          </Pressable>
+        </View>
       )}
 
-      {/* Gap between filter pills and card grid */}
+      {/* Gap between search and card grid */}
       <View style={{ height: spacing.lg }} />
     </View>
   );
@@ -252,40 +151,25 @@ export function RecipesScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
   const insets = useSafeAreaInsets();
-  const [activeFilter, setActiveFilter] = useState<FilterValue>('All');
-  const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [shortcut, setShortcut] = useState<BankFilterKey | null>(null);
+  // Set only by a Home "Your bank" tile; cleared by "Show all".
+  const [homeFilter, setHomeFilter] = useState<BankFilterKey | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const searchRef = useRef<TextInput>(null);
   const [focusRequest, setFocusRequest] = useState(0);
-  // Set when Home applied a filter; hides the Add card so the result starts at
-  // the search field. Drops once the user clears back to an unfiltered list.
-  const [filteredFromHome, setFilteredFromHome] = useState(false);
-  const isFiltered = activeFilter !== 'All' || shortcut !== null;
-  useEffect(() => {
-    if (!isFiltered) setFilteredFromHome(false);
-  }, [isFiltered]);
-
   const { data: recipes, ready } = useRecipesList();
   const tagIndex = useRecipeTagIndex();
   const cookedIds = useCookedRecipeIds();
 
-  // Apply a Home shortcut. Keyed on `request` so tapping the same chip twice
-  // still resets filters the user changed in between.
+  // Every Home link sets the filter: a tile applies its own, while the search
+  // bar and "N recipes" clear any tile filter left from an earlier visit.
+  // Keyed on `request` so tapping the same tile twice re-applies it after the
+  // user cleared it or searched in between.
   const request = route.params?.request;
   useEffect(() => {
     const params = route.params;
     if (!params) return;
-    if (params.filter) {
-      const category = BANK_FILTER_CATEGORY[params.filter];
-      // Meal types select their category pill; the rest select their shortcut
-      // pill. Either way the Home filter replaces whatever was set before.
-      setActiveFilter(category ?? 'All');
-      setShortcut(category ? null : params.filter);
-      setActiveTag(null);
-      setSearchQuery('');
-      setFilteredFromHome(true);
-    }
+    setHomeFilter(params.filter ?? null);
+    if (params.filter) setSearchQuery('');
     if (params.focusSearch) setFocusRequest(params.request);
   }, [request]); // params read fresh; only a new request re-applies them
 
@@ -299,58 +183,25 @@ export function RecipesScreen() {
   // null means "nothing typed"; an empty Map means "searched, matched nothing".
   const searchResults = useRecipeSearch(searchQuery);
 
-  // "All" clears the shortcut too, so it always means the whole library.
-  const handleFilterPress = async (filter: FilterValue) => {
+  const clearHomeFilter = async () => {
     await Haptics.selectionAsync();
-    setActiveFilter(filter);
-    if (filter === 'All') setShortcut(null);
-  };
-
-  // Tapping the active shortcut clears it.
-  const handleShortcutPress = async (key: BankFilterKey) => {
-    await Haptics.selectionAsync();
-    setShortcut((current) => (current === key ? null : key));
+    setHomeFilter(null);
   };
 
   // One action for the "nothing matches" state: back to the whole library.
-  const clearFilters = async () => {
+  const showAll = async () => {
     await Haptics.selectionAsync();
-    setActiveFilter('All');
-    setShortcut(null);
-    setActiveTag(null);
+    setHomeFilter(null);
     setSearchQuery('');
   };
 
-  // Tapping the active tag clears it, so the row needs no reset pill.
-  const handleTagPress = async (tag: string) => {
-    await Haptics.selectionAsync();
-    setActiveTag((current) => (current === tag ? null : tag));
-  };
-
-  // Only tags the visible library actually uses, ordered by how many recipes
-  // carry them — the useful ones surface without a rail of one-offs pushing
-  // them off-screen.
-  const tagOptions = React.useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const recipe of recipes) {
-      for (const tag of tagIndex.get(recipe.id) ?? []) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return [...counts.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([tag]) => tag);
-  }, [recipes, tagIndex]);
-
-  // Filter pipeline: category pill, then tag pill, then search. Search runs in
-  // SQL across title, tags, ingredient names and cook notes (see
-  // searchRecipeIds) rather than over the in-memory titles this screen holds.
+  // Home tile filter (if any), then search. Search runs in SQL across title,
+  // tags, ingredient names and cook notes (see searchRecipeIds) rather than
+  // over the in-memory titles this screen holds.
   const visibleRecipes = recipes.filter((r) => {
-    if (activeFilter !== 'All' && r.category !== activeFilter) return false;
-    if (activeTag && !(tagIndex.get(r.id) ?? []).includes(activeTag)) return false;
     if (
-      shortcut &&
-      !matchesBankFilter(shortcut, r, { tags: tagIndex.get(r.id) ?? [], cookedIds })
+      homeFilter &&
+      !matchesBankFilter(homeFilter, r, { tags: tagIndex.get(r.id) ?? [], cookedIds })
     ) {
       return false;
     }
@@ -414,17 +265,11 @@ export function RecipesScreen() {
             <ScreenHeader
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              activeFilter={activeFilter}
-              onFilterPress={handleFilterPress}
-              tags={tagOptions}
-              activeTag={activeTag}
-              onTagPress={handleTagPress}
-              shortcut={shortcut}
-              onShortcutPress={handleShortcutPress}
               searchRef={searchRef}
-              showAddCard={!filteredFromHome}
+              homeFilter={homeFilter}
+              onClearHomeFilter={clearHomeFilter}
+              showAddCard={homeFilter === null}
               onAddPress={() => navigation.navigate('Import')}
-              revealRequest={filteredFromHome ? (request ?? null) : null}
             />
             <GridSkeleton />
           </ScrollView>
@@ -444,18 +289,12 @@ export function RecipesScreen() {
               <ScreenHeader
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
-                activeFilter={activeFilter}
-                onFilterPress={handleFilterPress}
-                tags={tagOptions}
-                activeTag={activeTag}
-                onTagPress={handleTagPress}
-                shortcut={shortcut}
-                onShortcutPress={handleShortcutPress}
                 searchRef={searchRef}
+                homeFilter={homeFilter}
+                onClearHomeFilter={clearHomeFilter}
                 // Empty library: the empty state below carries the import CTA.
                 showAddCard={false}
                 onAddPress={() => navigation.navigate('Import')}
-                revealRequest={null}
               />
               <EmptyState
                 icon={Bookmark}
@@ -476,30 +315,24 @@ export function RecipesScreen() {
               <ScreenHeader
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
-                activeFilter={activeFilter}
-                onFilterPress={handleFilterPress}
-                tags={tagOptions}
-                activeTag={activeTag}
-                onTagPress={handleTagPress}
-                shortcut={shortcut}
-                onShortcutPress={handleShortcutPress}
                 searchRef={searchRef}
-                showAddCard={!filteredFromHome}
+                homeFilter={homeFilter}
+                onClearHomeFilter={clearHomeFilter}
+                showAddCard={homeFilter === null}
                 onAddPress={() => navigation.navigate('Import')}
-                revealRequest={filteredFromHome ? (request ?? null) : null}
               />
             }
             ListEmptyComponent={
               showNoMatches ? (
                 <View style={styles.noMatchesBlock}>
                   <Text role="body" color="oliveDark" align="center">
-                    {searchQuery.trim()
+                    {searchQuery.trim() || !homeFilter
                       ? 'No recipes match that search.'
-                      : 'No recipes match this filter.'}
+                      : `Nothing in ${BANK_FILTER_LABELS[homeFilter]} right now.`}
                   </Text>
                   <View style={{ height: spacing.md }} />
                   <Pressable
-                    onPress={clearFilters}
+                    onPress={showAll}
                     accessibilityRole="button"
                     hitSlop={8}
                     style={({ pressed }) => [styles.clearButton, pressed && { opacity: 0.7 }]}
@@ -521,7 +354,7 @@ export function RecipesScreen() {
           />
         )}
         {/* Opaque strip under the status bar: the header scrolls away with
-            the list, and without this the pills and cards slid straight
+            the list, and without this the search field and cards slid straight
             under the clock and the Dynamic Island. */}
         <View pointerEvents="none" style={[styles.statusBackdrop, { height: insets.top }]} />
       </View>
@@ -578,14 +411,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16, // 1.35 × 12
   },
-  // Negative margin breaks out of listContent paddingHorizontal so pills reach screen edges
-  pillsScroll: {
-    marginHorizontal: -spacing.lg,
+  homeFilterRow: {
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
-  pillsContent: {
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.lg,
-    gap: spacing.sm,
+  homeFilterLabel: {
+    flex: 1,
+  },
+  homeFilterClear: {
+    minHeight: 32,
+    justifyContent: 'center',
   },
   columnWrapper: {
     gap: spacing.md,

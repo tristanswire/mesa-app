@@ -11,8 +11,8 @@ export type BankFilterRecipe = {
 };
 
 /**
- * Shortcut filters Home links into Recipes with (the header chips and the
- * "Your bank" tiles). One definition here so a Home count always equals the
+ * Shortcut filters Home links into Recipes with (the "Your bank"
+ * tiles). One definition here so a Home count always equals the
  * number of recipes the Recipes screen shows after the tap.
  *
  * Meal-type keys map straight onto the user-assignable `category`; the rest
@@ -38,7 +38,7 @@ export const BANK_FILTER_LABELS: Record<BankFilterKey, string> = {
   neverCooked: 'Never cooked',
 };
 
-/** Keys that are just a category — Recipes shows these on its category pill row. */
+/** Keys that are just a category. */
 export const BANK_FILTER_CATEGORY: Partial<Record<BankFilterKey, MealCategory>> = {
   breakfast: 'breakfast',
   dinner: 'dinner',
@@ -46,10 +46,7 @@ export const BANK_FILTER_CATEGORY: Partial<Record<BankFilterKey, MealCategory>> 
   sides: 'side',
 };
 
-/**
- * Keys with no category behind them. Recipes shows these as their own pills in
- * the category row, toggled independently of (and ANDed with) the category.
- */
+/** Keys with no category behind them (derived from duration, tags or cook history). */
 export const BANK_SHORTCUT_FILTERS: readonly BankFilterKey[] = [
   'under30',
   'weeknight',

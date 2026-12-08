@@ -32,9 +32,9 @@ export type MainStackParamList = {
 
 export type TabsParamList = {
   Home: undefined;
-  // Home's search bar, chips, and bank tiles link in here. `request` is a
-  // fresh value per tap (Date.now()) so repeating the same shortcut re-applies
-  // it after the user has changed filters by hand.
+  // Home's search bar and "Your bank" tiles link in here. `request` is a
+  // fresh value per tap (Date.now()) so repeating the same tile re-applies its
+  // filter after the user cleared it.
   Recipes:
     | { filter?: BankFilterKey; focusSearch?: boolean; request: number }
     | undefined;
