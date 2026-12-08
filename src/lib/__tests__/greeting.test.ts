@@ -1,8 +1,8 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import {
   MAX_DISPLAY_NAME_LENGTH,
-  formatGreeting,
-  getTimeGreeting,
+  formatHomeGreeting,
+  getTimeWord,
   nameInitial,
   normalizeDisplayName,
 } from '../greeting.ts';
@@ -10,33 +10,30 @@ import {
 // Local-time constructors: the greeting reads getHours(), the user's wall clock.
 const at = (hour: number, minute = 0) => new Date(2026, 10, 30, hour, minute);
 
-Deno.test('greeting changes at 5:00, 12:00 and 17:00', () => {
-  assertEquals(getTimeGreeting(at(4, 59)), 'Good evening');
-  assertEquals(getTimeGreeting(at(5, 0)), 'Good morning');
-  assertEquals(getTimeGreeting(at(11, 59)), 'Good morning');
-  assertEquals(getTimeGreeting(at(12, 0)), 'Good afternoon');
-  assertEquals(getTimeGreeting(at(16, 59)), 'Good afternoon');
-  assertEquals(getTimeGreeting(at(17, 0)), 'Good evening');
-  assertEquals(getTimeGreeting(at(0, 0)), 'Good evening');
+Deno.test('time word changes at 12:00 and 17:00, and the small hours are Morning', () => {
+  assertEquals(getTimeWord(at(0, 0)), 'Morning');
+  assertEquals(getTimeWord(at(4, 59)), 'Morning');
+  assertEquals(getTimeWord(at(11, 59)), 'Morning');
+  assertEquals(getTimeWord(at(12, 0)), 'Afternoon');
+  assertEquals(getTimeWord(at(16, 59)), 'Afternoon');
+  assertEquals(getTimeWord(at(17, 0)), 'Evening');
+  assertEquals(getTimeWord(at(23, 59)), 'Evening');
 });
 
-Deno.test('a name is appended after a comma', () => {
-  assertEquals(formatGreeting(at(19), 'Sam'), 'Good evening, Sam');
-  assertEquals(formatGreeting(at(8), 'Sam'), 'Good morning, Sam');
+Deno.test('a name goes after a comma, then the state ending', () => {
+  assertEquals(formatHomeGreeting(at(19), 'Sam', 'Where to?'), 'Evening, Sam. Where to?');
+  assertEquals(formatHomeGreeting(at(8), 'Sam', 'Ready to cook?'), 'Morning, Sam. Ready to cook?');
 });
 
-Deno.test('no name gives the plain greeting, with no trailing comma', () => {
-  assertEquals(formatGreeting(at(19), null), 'Good evening');
-  assertEquals(formatGreeting(at(19), undefined), 'Good evening');
-  assertEquals(formatGreeting(at(19), ''), 'Good evening');
-  assertEquals(formatGreeting(at(19), '   '), 'Good evening');
+Deno.test('no name drops the comma: "{TimeWord}. {ending}"', () => {
+  assertEquals(formatHomeGreeting(at(19), null, 'Where to?'), 'Evening. Where to?');
+  assertEquals(formatHomeGreeting(at(19), undefined, 'Where to?'), 'Evening. Where to?');
+  assertEquals(formatHomeGreeting(at(14), '   ', 'Add your first recipe.'), 'Afternoon. Add your first recipe.');
 });
 
 Deno.test('the greeting follows the time value it is given, not the clock', () => {
-  const morning = at(11, 59);
-  const lunch = at(12, 1);
-  assertEquals(formatGreeting(morning, 'Sam'), 'Good morning, Sam');
-  assertEquals(formatGreeting(lunch, 'Sam'), 'Good afternoon, Sam');
+  assertEquals(formatHomeGreeting(at(11, 59), 'Sam', 'Where to?'), 'Morning, Sam. Where to?');
+  assertEquals(formatHomeGreeting(at(12, 1), 'Sam', 'Where to?'), 'Afternoon, Sam. Where to?');
 });
 
 Deno.test('normalizeDisplayName trims and collapses whitespace', () => {

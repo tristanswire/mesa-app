@@ -12,18 +12,8 @@ import { Input } from '../../components/Input';
 import { RecipeCard } from '../../components/RecipeCard';
 import { Skeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
-import {
-  useCookedRecipeIds,
-  useRecipeSearch,
-  useRecipesList,
-  useRecipeTagIndex,
-} from '../../data/hooks';
+import { useRecipeSearch, useRecipesList } from '../../data/hooks';
 import { RECIPE_CATEGORY_LABELS, type RecipeListItem } from '../../data/recipes';
-import {
-  BANK_FILTER_LABELS,
-  matchesBankFilter,
-  type BankFilterKey,
-} from '../../lib/bankFilters';
 import type { MainStackParamList, TabsParamList } from '../../navigation/types';
 import { colors, radii, spacing } from '../../theme';
 
@@ -41,10 +31,7 @@ type HeaderProps = {
   searchQuery: string;
   onSearchChange: (text: string) => void;
   searchRef: React.Ref<TextInput>;
-  /** The "Your bank" tile Home opened this list with; null shows everything. */
-  homeFilter: BankFilterKey | null;
-  onClearHomeFilter: () => void;
-  /** False while a filter applied from Home is in effect. */
+  /** False on an empty library, where the empty state carries the import CTA. */
   showAddCard: boolean;
   onAddPress: () => void;
 };
@@ -77,8 +64,6 @@ function ScreenHeader({
   searchQuery,
   onSearchChange,
   searchRef,
-  homeFilter,
-  onClearHomeFilter,
   showAddCard,
   onAddPress,
 }: HeaderProps) {
@@ -100,27 +85,6 @@ function ScreenHeader({
         accessibilityLabel="Search recipes"
         inputRef={searchRef}
       />
-
-      {/* No filter rows on this screen (V1). A Home "Your bank" tile still
-          opens a narrowed list, so say which one and offer the way back. */}
-      {homeFilter && (
-        <View style={styles.homeFilterRow}>
-          <Text role="caption" color="mute" style={styles.homeFilterLabel} numberOfLines={1}>
-            Showing: {BANK_FILTER_LABELS[homeFilter]}
-          </Text>
-          <Pressable
-            onPress={onClearHomeFilter}
-            accessibilityRole="button"
-            accessibilityLabel="Show all recipes"
-            hitSlop={12}
-            style={({ pressed }) => [styles.homeFilterClear, pressed && { opacity: 0.7 }]}
-          >
-            <Text role="caption" color="terracotta" style={styles.clearLabel}>
-              Show all
-            </Text>
-          </Pressable>
-        </View>
-      )}
 
       {/* Gap between search and card grid */}
       <View style={{ height: spacing.lg }} />
@@ -151,25 +115,19 @@ export function RecipesScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
   const insets = useSafeAreaInsets();
-  // Set only by a Home "Your bank" tile; cleared by "Show all".
-  const [homeFilter, setHomeFilter] = useState<BankFilterKey | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const searchRef = useRef<TextInput>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const { data: recipes, ready } = useRecipesList();
-  const tagIndex = useRecipeTagIndex();
-  const cookedIds = useCookedRecipeIds();
 
-  // Every Home link sets the filter: a tile applies its own, while the search
-  // bar and "N recipes" clear any tile filter left from an earlier visit.
-  // Keyed on `request` so tapping the same tile twice re-applies it after the
-  // user cleared it or searched in between.
+  // A Home link (search button or "Browse all") starts from the whole
+  // library: it clears any search left from an earlier visit. Keyed on
+  // `request` so a repeat tap re-applies it.
   const request = route.params?.request;
   useEffect(() => {
     const params = route.params;
     if (!params) return;
-    setHomeFilter(params.filter ?? null);
-    if (params.filter) setSearchQuery('');
+    setSearchQuery('');
     if (params.focusSearch) setFocusRequest(params.request);
   }, [request]); // params read fresh; only a new request re-applies them
 
@@ -183,31 +141,18 @@ export function RecipesScreen() {
   // null means "nothing typed"; an empty Map means "searched, matched nothing".
   const searchResults = useRecipeSearch(searchQuery);
 
-  const clearHomeFilter = async () => {
-    await Haptics.selectionAsync();
-    setHomeFilter(null);
-  };
-
   // One action for the "nothing matches" state: back to the whole library.
   const showAll = async () => {
     await Haptics.selectionAsync();
-    setHomeFilter(null);
     setSearchQuery('');
   };
 
-  // Home tile filter (if any), then search. Search runs in SQL across title,
-  // tags, ingredient names and cook notes (see searchRecipeIds) rather than
-  // over the in-memory titles this screen holds.
-  const visibleRecipes = recipes.filter((r) => {
-    if (
-      homeFilter &&
-      !matchesBankFilter(homeFilter, r, { tags: tagIndex.get(r.id) ?? [], cookedIds })
-    ) {
-      return false;
-    }
-    if (searchResults && !searchResults.has(r.id)) return false;
-    return true;
-  });
+  // Search runs in SQL across title, tags, ingredient names and cook notes
+  // (see searchRecipeIds) rather than over the in-memory titles this screen
+  // holds.
+  const visibleRecipes = searchResults
+    ? recipes.filter((r) => searchResults.has(r.id))
+    : recipes;
 
   // Ranked order only while searching — title hits first, then tag, ingredient,
   // notes. Array.sort is stable, so recipes tied on rank keep recency order,
@@ -266,9 +211,7 @@ export function RecipesScreen() {
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               searchRef={searchRef}
-              homeFilter={homeFilter}
-              onClearHomeFilter={clearHomeFilter}
-              showAddCard={homeFilter === null}
+              showAddCard
               onAddPress={() => navigation.navigate('Import')}
             />
             <GridSkeleton />
@@ -290,8 +233,6 @@ export function RecipesScreen() {
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
                 searchRef={searchRef}
-                homeFilter={homeFilter}
-                onClearHomeFilter={clearHomeFilter}
                 // Empty library: the empty state below carries the import CTA.
                 showAddCard={false}
                 onAddPress={() => navigation.navigate('Import')}
@@ -316,9 +257,7 @@ export function RecipesScreen() {
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
                 searchRef={searchRef}
-                homeFilter={homeFilter}
-                onClearHomeFilter={clearHomeFilter}
-                showAddCard={homeFilter === null}
+                showAddCard
                 onAddPress={() => navigation.navigate('Import')}
               />
             }
@@ -326,9 +265,7 @@ export function RecipesScreen() {
               showNoMatches ? (
                 <View style={styles.noMatchesBlock}>
                   <Text role="body" color="mute" align="center">
-                    {searchQuery.trim() || !homeFilter
-                      ? 'No recipes match that search.'
-                      : `Nothing in ${BANK_FILTER_LABELS[homeFilter]} right now.`}
+                    No recipes match that search.
                   </Text>
                   <View style={{ height: spacing.md }} />
                   <Pressable
@@ -410,20 +347,6 @@ const styles = StyleSheet.create({
   addSubtitle: {
     fontSize: 12,
     lineHeight: 16, // 1.35 × 12
-  },
-  homeFilterRow: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  homeFilterLabel: {
-    flex: 1,
-  },
-  homeFilterClear: {
-    minHeight: 32,
-    justifyContent: 'center',
   },
   columnWrapper: {
     gap: spacing.md,

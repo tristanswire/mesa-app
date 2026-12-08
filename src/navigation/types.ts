@@ -1,5 +1,4 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { BankFilterKey } from '../lib/bankFilters';
 
 export type RootStackParamList = {
   Main: undefined;
@@ -20,7 +19,10 @@ export type MainStackParamList = {
   // `theme` carries Cook Mode's light/dark choice so finishing a dark cook
   // doesn't flash to a light Post-Cook. Absent means follow the system.
   PostCook: { recipeId: string; cookId: string; scale?: number; theme?: 'dark' | 'light' };
-  Import: { prefilledUrl?: string } | undefined;
+  // `mode` presets the sheet from Home's first-run doors: `link` focuses the
+  // URL field, `photo` opens the camera once the sheet is up. Absent means the
+  // usual link-first sheet.
+  Import: { prefilledUrl?: string; mode?: 'link' | 'photo' } | undefined;
   ManualImport: undefined;
   Showcase: undefined;
   CookingFrequency: undefined;
@@ -32,12 +34,10 @@ export type MainStackParamList = {
 
 export type TabsParamList = {
   Home: undefined;
-  // Home's search bar and "Your bank" tiles link in here. `request` is a
-  // fresh value per tap (Date.now()) so repeating the same tile re-applies its
-  // filter after the user cleared it.
-  Recipes:
-    | { filter?: BankFilterKey; focusSearch?: boolean; request: number }
-    | undefined;
+  // Home's search button and "Browse all" door link in here. `request` is a
+  // fresh value per tap (Date.now()), so a repeat tap still clears the search
+  // (and refocuses it for the search button).
+  Recipes: { focusSearch?: boolean; request: number } | undefined;
   Profile: undefined;
 };
 

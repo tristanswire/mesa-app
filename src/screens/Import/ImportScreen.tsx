@@ -3,7 +3,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { Camera, Images, Link, Pencil, X } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -36,6 +36,9 @@ export function ImportScreen() {
   const insets = useSafeAreaInsets();
 
   const prefilledUrl = route.params?.prefilledUrl;
+  // Home's first-run doors preset the sheet: Link focuses the URL field,
+  // Photo opens the camera. Other entry points pass no mode.
+  const mode = route.params?.mode;
   const [url, setUrl] = useState(prefilledUrl ?? '');
 
   // If prefilledUrl arrives after mount (re-entered the modal), seed the input.
@@ -103,6 +106,19 @@ export function ImportScreen() {
       'Try a clearer, well-lit shot.',
     );
   };
+
+  // The camera is its own modal, and iOS won't present it while this sheet is
+  // still animating in, so wait for the open transition to finish. Once per
+  // visit: cancelling the camera leaves the user on the full sheet.
+  const photoPresetDone = useRef(false);
+  useEffect(() => {
+    if (mode !== 'photo') return;
+    return navigation.addListener('transitionEnd', (e) => {
+      if (e.data.closing || photoPresetDone.current) return;
+      photoPresetDone.current = true;
+      void handlePhoto('camera');
+    });
+  }, [mode, navigation]); // handlePhoto only reads state that is idle on open
 
   return (
     <>
@@ -172,6 +188,7 @@ export function ImportScreen() {
               keyboardType="url"
               returnKeyType="go"
               accessibilityLabel="Recipe URL"
+              autoFocus={mode === 'link'}
             />
             <View style={{ height: spacing.md }} />
             <Button

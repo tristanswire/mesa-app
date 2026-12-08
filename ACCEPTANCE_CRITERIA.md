@@ -45,7 +45,7 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 | 1.1 | Bottom nav has exactly 3 tabs: Home / Recipes / Profile | |
 | 1.2 | No Import tab and no Store tab in the tab bar | |
 | 1.3 | Import has two entry points, both opening the Import modal: the capsule nav's trailing "+" segment (44×44 Oat circle, Ink "+", after a divider; accessibility label "Add a recipe"; visible on Home, Recipes, and Profile) and the "Add a recipe" card at the top of Recipes | |
-| 1.4 | The "Add a recipe" card sits under the "My Recipes" title, above search, on Recipes only (never Home), and is hidden while a filter applied from Home is in effect | |
+| 1.4 | The "Add a recipe" card sits under the "My Recipes" title, above search, on Recipes only (never Home). It is hidden only for an empty library, where the empty state carries the import CTA | |
 | 1.5 | Cook Mode is a full-screen sub-experience with NO tab bar | |
 | 1.6 | Prep Mode is a full-screen sub-experience with NO tab bar | |
 | 1.7 | Uses React Navigation (not Expo Router) | |
@@ -63,7 +63,7 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 | Clay | `#C98F63` | Decorative on light surfaces — never text/functional icons on Cream. On plain Ink it may carry labels and Cook Mode ingredient text (6.13:1) |
 | Terracotta | `#8A3A1E` | CTAs / logo (AA-compliant). Never text on Ink (2.18:1) |
 | Mute | `#5E544B` | Secondary text, icons and section labels on light surfaces (replaces Olive Dark) |
-| Ink | `#1F1C19` | Primary text, and the dark surface: Home header, capsule nav, Cook Mode and Post-Cook dark (replaces Pine) |
+| Ink | `#1F1C19` | Primary text, and the dark surface: capsule nav, Cook Mode and Post-Cook dark (replaces Pine) |
 | muteOnDark | `#CFC6BA` | Secondary text, labels and idle icons on Ink (replaces Sage `#B7BCAB`) |
 
 Ink replaces Pine, Mute `#5E544B` replaces Olive Dark, and muteOnDark `#CFC6BA` was added (theme swap). No green or olive color is used anywhere in the app UI.
@@ -92,19 +92,24 @@ Ink replaces Pine, Mute `#5E544B` replaces Olive Dark, and muteOnDark `#CFC6BA` 
 Each screen: confirm it exists AND its defining elements are present. Structural where the element is static; behavioral where it implies a working data path.
 
 ### 3.1 Home (🟢 + 🟡)
-- Ink header with the greeting, avatar, headline and search bar
-- ~~Quick-filter chips in the header~~ — **removed for V1** (simplify pass); single filter button planned for V1.1. Their absence is not a regression
-- "Last cooked" card (only when there is cook history) overlapping the header; leads the content (library-first, not discovery-first)
-- "Your bank" grid replaces the old row-based sections: two-column tiles (Breakfast, Dinner, Under 30 min, Dessert, Sides, Never cooked), each with a count. Tapping a tile opens Recipes with that filter applied, shown as a "Showing: <label>" line with a "Show all" action. A category with no recipes has no tile. There is no "Worth a try" / discovery row
-- 🟡 Last-cooked actually reflects real cook history
-- 🟢 3.1.1 — Greeting reads "Good morning / afternoon / evening, <name>" when a name is set and the plain "Good morning / afternoon / evening" when not (5:00–11:59, 12:00–16:59, otherwise evening)
+Type-only layout on Cream (option P): no photos, chips, filters or category tiles.
+- 🟢 Header row (40 tall): "mesa" wordmark (20/700, Ink) on the left; on the right a 40pt Oat search button (Ink Lucide search, label "Search recipes") that opens Recipes with the search field focused. No profile avatar on Home
+- 🟢 3.1.1 — Greeting under the header, 15px Mute: "{TimeWord}, {first name}. {ending}" with a name, "{TimeWord}. {ending}" without. TimeWord is Morning before 12:00, Afternoon 12:00–16:59, Evening from 17:00
 - 🟡 3.1.2 — The greeting is computed from a time value that refreshes when Home gains focus and once a minute while focused, not on every render (MESA-011)
-- 🟢 3.1.3 — Avatar shows the name's first initial when a name is set and an Ink Lucide ChefHat icon when not. No placeholder name ships (`MOCK_PROFILE_NAME` is gone)
+- 🟢 3.1.3 — Doors: numbered rows ("01", "02", "03"), each a single button with a 1.5px Ink top rule, a 44/700 title, a one-line Mute subline and a 52pt round arrow (primary = Terracotta fill, Cream arrow; secondary = Ink outline). Each door's accessibility label names the action and the recipe (e.g. "Cook again, Pancakes"). At the largest Dynamic Type titles wrap to at most two lines and rows grow instead of clipping
+- 🟡 3.1.4 — Home picks one of three states from the data:
+  - **Standard** (at least one recipe cooked), greeting ends "Where to?": 01 Cook again ("{last cooked title} · {total time}", primary, opens Recipe Detail); 02 Try new ("{title} · never cooked", secondary, the most recently added never-cooked recipe, hidden when every recipe has been cooked); then Browse all ("{n} recipes", secondary, opens Recipes)
+  - **Recipes, nothing cooked yet**, greeting ends "Ready to cook?": 01 Try new (primary), 02 Browse all (secondary), a bottom rule under the last row, and the note "Cook again shows up here after your first cook."
+  - **First run** (no recipes), greeting ends "Add your first recipe.", no search button: 01 Paste a link (primary, opens Import with the link field focused), 02 Snap a photo (opens Import and the camera), 03 Type it in (opens manual entry), a bottom rule under the last row, and the note "Cook again and Try new show up here once you have recipes."
+- 🟡 Cook again actually reflects real cook history, and the state updates live after a cook or an import
+- ~~Quick-filter chips in the header~~ — **removed for V1** (simplify pass); single filter button planned for V1.1. Their absence is not a regression
+- ~~"Your bank" category tiles and their counts~~ — **removed** (Home redesign, option P). Their absence is not a regression
+- ~~"Last cooked" card, the Ink header block, the Home search bar and the Home avatar~~ — **removed** (Home redesign, option P). Cook again replaces the last-cooked card; the avatar lives on Profile only (3.6.1)
 
 ### 3.2 Recipes / Library (🟢 + 🟡)
 - Search field
 - Recipe cards in a grid
-- ~~Filter and category pill rows (category, shortcut and auto-tag pills)~~ — **removed for V1** (simplify pass); single filter button planned for V1.1. Their absence is not a regression. Opening Home's search bar or "N recipes" link clears any tile filter
+- ~~Filter and category pill rows (category, shortcut and auto-tag pills)~~ — **removed for V1** (simplify pass); single filter button planned for V1.1. Their absence is not a regression. There is no Home-applied filter either: Home's search button and Browse all door open Recipes with the search cleared
 - 🟡 Search returns matches on both tags AND ingredients (report if search is title-only)
 
 ### 3.3 Import (🟡 — this is a hot zone for bugs)
@@ -159,7 +164,7 @@ Each screen: confirm it exists AND its defining elements are present. Structural
 
 ### 3.10 Onboarding — Preferences (🟢)
 - Max 3 questions (cook frequency / dietary / skill)
-- 🟢 3.10.1 — An optional "What should we call you?" text field sits at the top (first name, max 30 characters, trimmed). It is skippable: leaving it blank is valid and Home then shows the plain greeting. It is not a fourth question and never gates "Let's cook"
+- 🟢 3.10.1 — An optional "What should we call you?" text field sits at the top (first name, max 30 characters, trimmed). It is skippable: leaving it blank is valid and Home then greets without a name ("Evening. Where to?"). It is not a fourth question and never gates "Let's cook"
 - No paywall, no forced account
 
 ### 3.11 Post-Cook (🟢 + 🟡)

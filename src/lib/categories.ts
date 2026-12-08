@@ -46,9 +46,9 @@ export function normalizeCategory(value: string | null | undefined): RecipeCateg
  * The meal category a recipe is filed under everywhere in the UI: the stored
  * `category` when set, otherwise the legacy single `tag` when that tag names a
  * category ("Dessert", "Side", "Sides"). Older imports carried meal type only
- * in `tag`, so reading `category` alone left them out of Home's counts and the
- * category filters while their cards still said "Dessert". Every read path goes
- * through this so a card's label, Home's tile count and the filter agree.
+ * in `tag`, so reading `category` alone dropped it while their cards still
+ * said "Dessert". Every read path goes through this so a recipe's category
+ * reads the same everywhere.
  */
 export function resolveCategory(
   category: string | null | undefined,

@@ -1,111 +1,114 @@
 import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import {
-  Cake,
-  ChefHat,
-  Clock,
-  Search,
-  Soup,
-  Sparkles,
-  Sun,
-  Utensils,
-  type LucideProps,
-} from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
+import { ArrowRight, Search } from 'lucide-react-native';
+import React, { useCallback, useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CAPSULE_NAV_CLEARANCE } from '../../components/CapsuleNav';
-import { EmptyState } from '../../components/EmptyState';
-import { RecipeImagePlaceholder } from '../../components/RecipeImagePlaceholder';
-import { Skeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
 import {
-  useCookedRecipeIds,
+  useCurrentUserId,
   useHomeData,
-  useRecipeTagIndex,
   useUserPreferences,
+  type HomeData,
+  type HomeRecipe,
 } from '../../data/hooks';
-import { RECIPE_CATEGORY_LABELS, type RecipeListItem } from '../../data/recipes';
 import { useGreetingTime } from '../../hooks/useGreetingTime';
-import {
-  BANK_FILTER_LABELS,
-  matchesBankFilter,
-  type BankFilterKey,
-} from '../../lib/bankFilters';
-import { formatGreeting, nameInitial } from '../../lib/greeting';
-import { formatRelativeDate } from '../../lib/relativeDate';
+import { formatHomeGreeting } from '../../lib/greeting';
 import type { MainStackParamList } from '../../navigation/types';
-import { colors, spacing } from '../../theme';
+import { colors } from '../../theme';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
-type LucideIcon = React.ComponentType<LucideProps>;
 
-// Off-scale values from the Home spec (the theme scale is 4-based but has no
-// 20/52/10 steps).
-const HEADER_GUTTER = 20;
-const HEADER_BOTTOM = 52;
-const HEADER_BOTTOM_NO_CARD = 24;
-const CARD_OVERLAP = 34;
-const GRID_GAP = 10;
-const BANK_TOP = 28;
+// Home spec values (390-wide reference). Off the 4-based theme scale, so they
+// live here rather than in spacing.
+const SIDE = 20;
+/** Content starts at y=62 on the reference phone, whose top inset is 47. */
+const TOP_BELOW_INSET = 15;
+const HEADER_HEIGHT = 40;
+const GREETING_TOP = 40;
+const DOORS_TOP = 18;
+const ROW_MIN_HEIGHT = 138;
+const RULE = 1.5;
+const ARROW_SIZE = 52;
+const NOTE_TOP = 20;
 
-// Badge colors come in pairs picked for the icon on its fill. The icons are
-// decorative (the tile name labels them), which is what lets Clay carry one.
-const BANK_TILES: {
-  key: BankFilterKey;
-  icon: LucideIcon;
-  badge: string;
-  iconColor: string;
-}[] = [
-  { key: 'breakfast', icon: Sun, badge: colors.clay, iconColor: colors.white },
-  { key: 'dinner', icon: Utensils, badge: colors.terracotta, iconColor: colors.white },
-  { key: 'under30', icon: Clock, badge: colors.ink, iconColor: colors.oat },
-  { key: 'dessert', icon: Cake, badge: colors.oat, iconColor: colors.terracotta },
-  { key: 'sides', icon: Soup, badge: colors.mute, iconColor: colors.white },
-  // Not a bookmark: that glyph is the Recipes tab icon right below.
-  { key: 'neverCooked', icon: Sparkles, badge: colors.ink, iconColor: colors.oat },
-];
+// Text role supplies Inter + Dynamic Type; these override size/weight. The
+// family has to change with the weight — Inter ships one file per weight.
+function font(size: number, weight: '400' | '600' | '700', extra: TextStyle = {}): TextStyle {
+  const fontFamily =
+    weight === '700' ? 'Inter_700Bold' : weight === '600' ? 'Inter_600SemiBold' : 'Inter_400Regular';
+  return { fontFamily, fontWeight: weight, fontSize: size, ...extra };
+}
+
+type Door = {
+  title: string;
+  subline: string;
+  /** Spoken label: the action, then the recipe (or what the door holds). */
+  accessibilityLabel: string;
+  primary: boolean;
+  onPress: () => void;
+};
+
+type HomeState = 'standard' | 'uncooked' | 'firstRun';
+
+function stateOf(data: HomeData): HomeState {
+  if (data.recipeCount === 0) return 'firstRun';
+  return data.lastCooked ? 'standard' : 'uncooked';
+}
+
+const GREETING_ENDING: Record<HomeState, string> = {
+  standard: 'Where to?',
+  uncooked: 'Ready to cook?',
+  firstRun: 'Add your first recipe.',
+};
+
+const NOTE: Record<HomeState, string | null> = {
+  standard: null,
+  uncooked: 'Cook again shows up here after your first cook.',
+  firstRun: 'Cook again and Try new show up here once you have recipes.',
+};
 
 function pluralRecipes(n: number): string {
   return `${n} ${n === 1 ? 'recipe' : 'recipes'}`;
 }
 
-// Text role supplies Inter + Dynamic Type; these override size/weight. The
-// family has to change with the weight — Inter ships one file per weight.
-const inter = {
-  regular: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semiBold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
-} as const;
-
-function font(
-  size: number,
-  weight: '400' | '500' | '600' | '700',
-  extra: TextStyle = {},
-): TextStyle {
-  const family =
-    weight === '700'
-      ? inter.bold
-      : weight === '600'
-        ? inter.semiBold
-        : weight === '500'
-          ? inter.medium
-          : inter.regular;
-  return { fontFamily: family, fontWeight: weight, fontSize: size, ...extra };
+function cookAgainSubline(recipe: HomeRecipe): string {
+  const time = recipe.duration.trim();
+  return time ? `${recipe.title} · ${time}` : recipe.title;
 }
 
 export function HomeScreen() {
+  // Home waits for the user id so its queries never start on a placeholder
+  // user and briefly report an empty library (the first-run doors).
+  const { userId, resolved } = useCurrentUserId();
+  if (!resolved) return <HomeFrame />;
+  // No user id means nothing is stored yet, which is the first-run state.
+  return userId ? <HomeWithData userId={userId} /> : <HomeView data={EMPTY_HOME} />;
+}
+
+const EMPTY_HOME: HomeData = { lastCooked: null, tryNew: null, recipeCount: 0, ready: true };
+
+function HomeWithData({ userId }: { userId: string }) {
+  const data = useHomeData(userId);
+  return data.ready ? <HomeView data={data} /> : <HomeFrame />;
+}
+
+/** Cream page with no content: what shows for the moment before data loads. */
+function HomeFrame() {
+  return (
+    <>
+      <StatusBar style="dark" />
+      <View style={styles.root} />
+    </>
+  );
+}
+
+function HomeView({ data }: { data: HomeData }) {
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
-  // Tabs stay mounted, so a StatusBar here would outlive the visit. Home is the
-  // only tab with a dark (Ink) top, so it claims "light" only while focused.
   const isFocused = useIsFocused();
-
-  const { lastCooked, lastCookedAt, recipes, ready } = useHomeData();
-  const tagIndex = useRecipeTagIndex();
-  const cookedIds = useCookedRecipeIds();
 
   // The name lives in preferences. Tabs stay mounted, so re-read it whenever
   // Home regains focus (the user may have just edited it on Profile).
@@ -117,262 +120,176 @@ export function HomeScreen() {
   );
   const displayName = prefs?.displayName ?? null;
 
+  const state = stateOf(data);
+
   // Refreshed on focus and every minute while focused, not read on each render
-  // (MESA-011: a stale "Good morning" at lunchtime).
+  // (MESA-011: a stale "Morning" at lunchtime).
   const now = useGreetingTime(isFocused);
-  const greeting = useMemo(() => formatGreeting(now, displayName), [now, displayName]);
-  const initial = nameInitial(displayName);
+  const greeting = useMemo(
+    () => formatHomeGreeting(now, displayName, GREETING_ENDING[state]),
+    [now, displayName, state],
+  );
 
-  // Same predicates the Recipes screen filters with, so a tile's count is the
-  // number of recipes the tap shows.
-  const counts = useMemo(() => {
-    const result = {} as Record<BankFilterKey, number>;
-    for (const { key } of BANK_TILES) {
-      result[key] = recipes.filter((r) =>
-        matchesBankFilter(key, r, { tags: tagIndex.get(r.id) ?? [], cookedIds }),
-      ).length;
-    }
-    return result;
-  }, [recipes, tagIndex, cookedIds]);
-
-  const openRecipes = (params: { filter?: BankFilterKey; focusSearch?: boolean } = {}) =>
+  const openRecipes = (focusSearch: boolean) =>
     navigation.navigate('Tabs', {
       screen: 'Recipes',
-      params: { ...params, request: Date.now() },
+      params: { focusSearch, request: Date.now() },
     });
+  const openRecipe = (recipeId: string) => navigation.navigate('RecipeDetail', { recipeId });
 
-  const isEmptyLibrary = ready && recipes.length === 0;
-  const showLastCooked = ready && lastCooked !== null;
+  const browseAll: Door = {
+    title: 'Browse all',
+    subline: pluralRecipes(data.recipeCount),
+    accessibilityLabel: `Browse all, ${pluralRecipes(data.recipeCount)}`,
+    primary: false,
+    onPress: () => openRecipes(false),
+  };
+  const tryNew = (recipe: HomeRecipe, primary: boolean): Door => ({
+    title: 'Try new',
+    subline: `${recipe.title} · never cooked`,
+    accessibilityLabel: `Try new, ${recipe.title}`,
+    primary,
+    onPress: () => openRecipe(recipe.id),
+  });
+
+  let doors: Door[];
+  if (state === 'firstRun') {
+    doors = [
+      {
+        title: 'Paste a link',
+        subline: 'Any recipe site, no clutter',
+        accessibilityLabel: 'Paste a link, import a recipe from any recipe site',
+        primary: true,
+        onPress: () => navigation.navigate('Import', { mode: 'link' }),
+      },
+      {
+        title: 'Snap a photo',
+        subline: 'Cookbook page or recipe card',
+        accessibilityLabel: 'Snap a photo, of a cookbook page or recipe card',
+        primary: false,
+        onPress: () => navigation.navigate('Import', { mode: 'photo' }),
+      },
+      {
+        title: 'Type it in',
+        subline: 'The one you know by heart',
+        accessibilityLabel: 'Type it in, the recipe you know by heart',
+        primary: false,
+        onPress: () => navigation.navigate('ManualImport'),
+      },
+    ];
+  } else if (state === 'uncooked') {
+    // Nothing cooked means every recipe is uncooked, so tryNew is set.
+    doors = [...(data.tryNew ? [tryNew(data.tryNew, true)] : []), browseAll];
+  } else {
+    const last = data.lastCooked!;
+    doors = [
+      {
+        title: 'Cook again',
+        subline: cookAgainSubline(last),
+        accessibilityLabel: `Cook again, ${last.title}`,
+        primary: true,
+        onPress: () => openRecipe(last.id),
+      },
+      // Hidden once every recipe has been cooked.
+      ...(data.tryNew ? [tryNew(data.tryNew, false)] : []),
+      browseAll,
+    ];
+  }
+
+  const note = NOTE[state];
 
   return (
     <>
-      {isFocused && <StatusBar style="light" />}
+      <StatusBar style="dark" />
       <ScrollView
         style={styles.root}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + CAPSULE_NAV_CLEARANCE }}
+        contentContainerStyle={{
+          paddingTop: insets.top + TOP_BELOW_INSET,
+          paddingBottom: insets.bottom + CAPSULE_NAV_CLEARANCE,
+          paddingHorizontal: SIDE,
+        }}
       >
-        {/* Ink behind the top overscroll, so pulling down doesn't expose Cream
-            above the header. */}
-        <View style={styles.overscrollBackdrop} />
-
-        {/* ── Header (Ink) ────────────────────────────────────────────── */}
-        <View
-          style={[
-            styles.header,
-            {
-              paddingTop: insets.top + HEADER_GUTTER,
-              paddingBottom: showLastCooked ? HEADER_BOTTOM : HEADER_BOTTOM_NO_CARD,
-            },
-          ]}
-        >
-          <View style={styles.greetingRow}>
-            {/* Hidden until preferences load, so a cold launch doesn't flash
-                the plain greeting and then add the name. */}
-            <Text
-              role="body"
-              color="muteOnDark"
-              style={prefs === null ? styles.greetingHidden : styles.greeting}
-              numberOfLines={1}
-            >
-              {greeting}
-            </Text>
-            <Pressable
-              onPress={() => navigation.navigate('Tabs', { screen: 'Profile' })}
-              accessibilityRole="button"
-              accessibilityLabel="Profile"
-              hitSlop={4}
-              style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
-            >
-              {initial ? (
-                <Text role="body" color="ink" style={styles.avatarInitial} maxFontSizeMultiplier={1.2}>
-                  {initial}
-                </Text>
-              ) : prefs !== null ? (
-                <ChefHat size={18} color={colors.ink} strokeWidth={1.5} />
-              ) : null}
-            </Pressable>
-          </View>
-
-          <View style={{ height: spacing.base }} />
-          <Text role="display" color="cream" style={styles.headline}>
-            What are we cooking tonight?
+        {/* ── Header ─────────────────────────────────────────────────── */}
+        <View style={styles.header}>
+          <Text role="body" color="ink" style={styles.wordmark} maxFontSizeMultiplier={1.2}>
+            mesa
           </Text>
-
-          <View style={{ height: HEADER_GUTTER }} />
-          <Pressable
-            onPress={() => openRecipes({ focusSearch: true })}
-            accessibilityRole="button"
-            accessibilityLabel="Search recipes or ingredients"
-            accessibilityHint="Opens search in Recipes"
-            style={({ pressed }) => [styles.searchBar, pressed && styles.pressed]}
-          >
-            <Search size={18} color={colors.mute} strokeWidth={1.6} />
-            <Text role="body" color="mute" style={styles.searchPlaceholder} numberOfLines={1}>
-              Search recipes or ingredients
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* ── Last cooked ─────────────────────────────────────────────── */}
-        {showLastCooked && lastCooked && (
-          <LastCookedCard
-            recipe={lastCooked}
-            cookedAt={lastCookedAt}
-            onPress={() => navigation.navigate('RecipeDetail', { recipeId: lastCooked.id })}
-          />
-        )}
-
-        {/* ── Your bank ───────────────────────────────────────────────── */}
-        <View style={styles.bankSection}>
-          {isEmptyLibrary ? (
-            <EmptyState
-              icon={ChefHat}
-              title="Welcome to Mesa."
-              description="Import your first recipe to start your library. Use the + below any time."
-              ctaLabel="Import a recipe"
-              onCta={() => navigation.navigate('Import')}
-            />
-          ) : (
-            <>
-              <View style={styles.bankHeader}>
-                <Text role="headline" style={styles.bankTitle}>Your bank</Text>
-                {ready && (
-                  <Pressable
-                    onPress={() => openRecipes()}
-                    accessibilityRole="button"
-                    accessibilityLabel={`All ${pluralRecipes(recipes.length)}`}
-                    hitSlop={8}
-                  >
-                    <Text role="caption" color="terracotta" style={styles.bankCount}>
-                      {pluralRecipes(recipes.length)}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-              <View style={{ height: spacing.md }} />
-              <View style={styles.grid}>
-                {/* A tile with nothing behind it is a dead end, so empty
-                    categories stay off Home until they have a recipe. */}
-                {(ready ? BANK_TILES.filter((tile) => counts[tile.key] > 0) : BANK_TILES).map((tile) =>
-                  ready ? (
-                    <BankTile
-                      key={tile.key}
-                      label={BANK_FILTER_LABELS[tile.key]}
-                      count={counts[tile.key]}
-                      icon={tile.icon}
-                      badge={tile.badge}
-                      iconColor={tile.iconColor}
-                      onPress={() => openRecipes({ filter: tile.key })}
-                    />
-                  ) : (
-                    <View key={tile.key} style={styles.tileSlot}>
-                      <Skeleton height={68} borderRadius={18} />
-                    </View>
-                  ),
-                )}
-              </View>
-            </>
+          {state !== 'firstRun' && (
+            <Pressable
+              onPress={() => openRecipes(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Search recipes"
+              hitSlop={4}
+              style={({ pressed }) => [styles.searchButton, pressed && styles.pressed]}
+            >
+              <Search size={18} color={colors.ink} strokeWidth={1.5} />
+            </Pressable>
           )}
         </View>
+
+        {/* ── Greeting ───────────────────────────────────────────────── */}
+        {/* Hidden until preferences load, so a cold launch doesn't flash the
+            nameless greeting and then add the name. */}
+        <Text
+          role="body"
+          color="mute"
+          style={prefs === null ? { ...styles.greeting, opacity: 0 } : styles.greeting}
+        >
+          {greeting}
+        </Text>
+
+        {/* ── Doors ──────────────────────────────────────────────────── */}
+        <View style={styles.doors}>
+          {doors.map((door, i) => (
+            <DoorRow
+              key={door.title}
+              number={String(i + 1).padStart(2, '0')}
+              door={door}
+              // States 6 and 7 close the list with a bottom rule.
+              closing={state !== 'standard' && i === doors.length - 1}
+            />
+          ))}
+        </View>
+
+        {note && (
+          <Text role="caption" color="mute" style={styles.note}>
+            {note}
+          </Text>
+        )}
       </ScrollView>
     </>
   );
 }
 
-// ─── Last cooked card ─────────────────────────────────────────────────────────
-
-function LastCookedCard({
-  recipe,
-  cookedAt,
-  onPress,
-}: {
-  recipe: RecipeListItem;
-  cookedAt: string | null;
-  onPress: () => void;
-}) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const meta = [
-    recipe.duration,
-    recipe.category ? RECIPE_CATEGORY_LABELS[recipe.category] : null,
-    cookedAt ? formatRelativeDate(cookedAt) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
+function DoorRow({ number, door, closing }: { number: string; door: Door; closing: boolean }) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={door.onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Last cooked: ${recipe.title}. ${meta}. Cook again`}
-      style={({ pressed }) => [styles.lastCard, pressed && styles.pressed]}
+      accessibilityLabel={door.accessibilityLabel}
+      style={({ pressed }) => [styles.row, closing && styles.rowClosing, pressed && styles.pressed]}
     >
-      <View style={styles.lastImage}>
-        {recipe.imageUrl && !imageFailed ? (
-          <Image
-            source={{ uri: recipe.imageUrl }}
-            onError={() => setImageFailed(true)}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-          />
-        ) : (
-          <RecipeImagePlaceholder />
-        )}
-      </View>
-      <View style={styles.lastBody}>
-        <Text role="sectionLabel" color="terracotta" style={styles.lastLabel}>
-          Last cooked
+      <View style={styles.rowText}>
+        <Text role="sectionLabel" color="mute" style={styles.number}>
+          {number}
         </Text>
-        <Text role="headline" style={styles.lastTitle} numberOfLines={2}>
-          {recipe.title}
+        {/* Scaling is capped so the longest title ("Snap a photo") wraps to
+            at most two lines of whole words; the row has no fixed height, so it
+            grows rather than clipping. */}
+        <Text role="display" color="ink" style={styles.title} maxFontSizeMultiplier={1.35}>
+          {door.title}
         </Text>
-        {meta.length > 0 && (
-          <Text role="caption" style={styles.lastMeta} numberOfLines={1}>
-            {meta}
-          </Text>
-        )}
-        <Text role="caption" color="terracotta" style={styles.lastCta}>
-          Cook again →
+        <Text role="body" color="mute" style={styles.subline} numberOfLines={1}>
+          {door.subline}
         </Text>
       </View>
-    </Pressable>
-  );
-}
-
-// ─── Bank tile ────────────────────────────────────────────────────────────────
-
-function BankTile({
-  label,
-  count,
-  icon: Icon,
-  badge,
-  iconColor,
-  onPress,
-}: {
-  label: string;
-  count: number;
-  icon: LucideIcon;
-  badge: string;
-  iconColor: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}, ${pluralRecipes(count)}`}
-      style={({ pressed }) => [styles.tileSlot, styles.tile, pressed && styles.pressed]}
-    >
-      <View style={[styles.badge, { backgroundColor: badge }]}>
-        <Icon size={22} color={iconColor} strokeWidth={1.6} />
-      </View>
-      <View style={styles.tileText}>
-        <Text role="body" style={styles.tileName} numberOfLines={1}>
-          {label}
-        </Text>
-        <Text role="caption" style={styles.tileCount} numberOfLines={1}>
-          {pluralRecipes(count)}
-        </Text>
+      <View style={[styles.arrow, door.primary ? styles.arrowPrimary : styles.arrowSecondary]}>
+        <ArrowRight
+          size={22}
+          color={door.primary ? colors.cream : colors.ink}
+          strokeWidth={1.8}
+        />
       </View>
     </Pressable>
   );
@@ -386,141 +303,74 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cream,
   },
   pressed: {
-    opacity: 0.85,
-  },
-  // ── Header ──────────────────────────────────────────────────────────
-  overscrollBackdrop: {
-    position: 'absolute',
-    top: -1000,
-    left: 0,
-    right: 0,
-    height: 1000,
-    backgroundColor: colors.ink,
+    opacity: 0.7,
   },
   header: {
-    backgroundColor: colors.ink,
-    paddingHorizontal: HEADER_GUTTER,
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
-  },
-  greetingRow: {
+    height: HEADER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
   },
-  greeting: {
-    flex: 1,
-    ...font(14, '500', { lineHeight: 20 }),
-  },
-  greetingHidden: {
-    flex: 1,
-    ...font(14, '500', { lineHeight: 20 }),
-    opacity: 0,
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  // -0.03em at 20px
+  wordmark: font(20, '700', { letterSpacing: -0.6, lineHeight: 24 }),
+  searchButton: {
+    width: HEADER_HEIGHT,
+    height: HEADER_HEIGHT,
+    borderRadius: HEADER_HEIGHT / 2,
     backgroundColor: colors.oat,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: font(14, '700', { lineHeight: 18 }),
-  headline: {
-    ...font(30, '600', { letterSpacing: -0.6, lineHeight: 36 }),
-    // Keeps the line break after "cooking" on standard widths.
-    maxWidth: 300,
-  },
-  searchBar: {
-    minHeight: 48,
-    borderRadius: 24,
-    backgroundColor: colors.cream,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.base,
-  },
-  searchPlaceholder: {
-    flex: 1,
+  greeting: {
+    marginTop: GREETING_TOP,
     ...font(15, '400', { lineHeight: 20 }),
   },
-  // ── Last cooked ─────────────────────────────────────────────────────
-  lastCard: {
-    marginTop: -CARD_OVERLAP,
-    marginHorizontal: HEADER_GUTTER,
-    padding: spacing.md,
-    borderRadius: 22,
-    backgroundColor: colors.white,
+  doors: {
+    marginTop: DOORS_TOP,
+  },
+  row: {
+    minHeight: ROW_MIN_HEIGHT,
+    borderTopWidth: RULE,
+    borderTopColor: colors.ink,
+    paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    boxShadow: '0 2px 4px rgba(31, 28, 25, 0.05), 0 14px 32px rgba(31, 28, 25, 0.10)',
+    gap: 16,
   },
-  lastImage: {
-    width: 92,
-    height: 92,
-    borderRadius: 16,
-    overflow: 'hidden',
+  rowClosing: {
+    borderBottomWidth: RULE,
+    borderBottomColor: colors.ink,
   },
-  lastBody: {
+  rowText: {
     flex: 1,
-    gap: 2,
+    gap: 6,
   },
-  lastLabel: {
-    ...font(11, '600'),
-    letterSpacing: 1.54,
+  // 12/600 caps, +0.16em
+  number: {
+    ...font(12, '600', { lineHeight: 16 }),
+    letterSpacing: 1.92,
+    textTransform: 'uppercase',
   },
-  lastTitle: font(18, '600', { lineHeight: 24 }),
-  lastMeta: font(13, '400', { lineHeight: 18 }),
-  lastCta: {
-    ...font(13, '600', { lineHeight: 18 }),
-    marginTop: spacing.xs,
-  },
-  // ── Your bank ───────────────────────────────────────────────────────
-  bankSection: {
-    paddingHorizontal: HEADER_GUTTER,
-    paddingTop: BANK_TOP,
-  },
-  bankHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-  },
-  bankTitle: font(18, '600', { lineHeight: 24 }),
-  bankCount: font(13, '500'),
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: GRID_GAP,
-  },
-  // Two per row: a 40% basis leaves room for exactly two plus the gap, and
-  // flexGrow splits the remainder evenly.
-  tileSlot: {
-    flexBasis: '40%',
-    flexGrow: 1,
-  },
-  tile: {
-    minHeight: 68,
-    borderRadius: 18,
-    backgroundColor: colors.white,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    boxShadow: '0 1px 2px rgba(31, 28, 25, 0.05), 0 6px 16px rgba(31, 28, 25, 0.05)',
-  },
-  badge: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+  // 44/700, -0.045em, line-height 1
+  title: font(44, '700', { letterSpacing: -1.98, lineHeight: 44 }),
+  subline: font(15, '400', { lineHeight: 20 }),
+  arrow: {
+    width: ARROW_SIZE,
+    height: ARROW_SIZE,
+    borderRadius: ARROW_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileText: {
-    flex: 1,
+  arrowPrimary: {
+    backgroundColor: colors.terracotta,
   },
-  tileName: font(14, '600', { lineHeight: 18 }),
-  tileCount: font(12, '400', { lineHeight: 16 }),
+  arrowSecondary: {
+    borderWidth: RULE,
+    borderColor: colors.ink,
+  },
+  // 13px, line-height 1.45
+  note: {
+    marginTop: NOTE_TOP,
+    ...font(13, '400', { lineHeight: 19 }),
+  },
 });

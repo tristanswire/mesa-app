@@ -720,8 +720,8 @@ const styles = StyleSheet.create({
   ctaItem: {
     flex: 1,
   },
-  // Auto-generated tags: descriptive, not interactive. Tapping to filter lives
-  // on the Recipes screen, which owns the grid these would narrow.
+  // Auto-generated tags: descriptive, not interactive. Recipes search matches
+  // them, so typing a tag word there finds every recipe that carries it.
   tagRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

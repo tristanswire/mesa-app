@@ -1,8 +1,8 @@
-import { and, count, desc, eq, gte, isNotNull } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { db } from '../db/client';
-import { cooks, recipes, recipeTags } from '../db/schema';
+import { cooks, recipes } from '../db/schema';
 import {
   getUserPreferences,
   hasCompletedOnboarding,
@@ -17,6 +17,7 @@ import {
   type SearchRank,
 } from './recipes';
 import { getCurrentUserId } from './user';
+import { selectHomeDoors, type HomeRecipe, type HomeSelection } from '../lib/homeDoors';
 
 // Sentinel that matches no real recipe — used while the current userId is loading
 // from AsyncStorage. Once it resolves, the deps array re-subscribes the live query.
@@ -44,8 +45,7 @@ export function useRecipesList() {
 
   const { data } = useLiveQuery(query, [userId]);
 
-  // Normalised here, not at each consumer: Home's counts, the Recipes filters
-  // and the card labels all read this list, and they must agree.
+  // Normalised here, not at each consumer, so every card label agrees.
   const items = useMemo<RecipeListItem[]>(
     () => (data ?? []).map((r) => ({ ...r, category: resolveCategory(r.category, r.tag) })),
     [data],
@@ -96,73 +96,63 @@ export function useRecipeDetail(id: string | undefined) {
   return { data, loading, error, reload };
 }
 
-type HomeData = {
-  lastCooked: RecipeListItem | null;
-  /** ISO completedAt of the cook behind `lastCooked`; null when there is none. */
-  lastCookedAt: string | null;
-  /** The whole user-scoped library, for the "Your bank" counts. */
-  recipes: RecipeListItem[];
+/** The current user's id, once AsyncStorage has answered. */
+export function useCurrentUserId(): { userId: string | null; resolved: boolean } {
+  const [state, setState] = useState<{ userId: string | null; resolved: boolean }>({
+    userId: null,
+    resolved: false,
+  });
+  useEffect(() => {
+    getCurrentUserId()
+      .then((userId) => setState({ userId, resolved: true }))
+      .catch(() => setState({ userId: null, resolved: true }));
+  }, []);
+  return state;
+}
+
+export type { HomeRecipe };
+
+export type HomeData = HomeSelection & {
+  /**
+   * False until both live queries have answered (or failed), so Home never
+   * flashes the wrong state and never sits blank on a database error.
+   */
   ready: boolean;
 };
 
-export function useHomeData(): HomeData {
-  const { data, ready } = useRecipesList();
-
-  // The "last cooked" hero is driven by real cook history, not the recipe list.
-  // Live query so the hero updates the moment a cook completes and the user
-  // returns to Home. useRecipesList keeps its userId private, so re-resolve here
-  // (a single cheap AsyncStorage read).
-  const [userId, setUserId] = useState<string | null>(null);
-  useEffect(() => {
-    getCurrentUserId().then(setUserId).catch(() => setUserId(null));
-  }, []);
-
-  const lastCookQuery = db
-    .select({ recipeId: cooks.recipeId, completedAt: cooks.completedAt })
-    .from(cooks)
-    .where(and(eq(cooks.userId, userId ?? NO_USER), isNotNull(cooks.completedAt)))
-    .orderBy(desc(cooks.completedAt))
-    .limit(1);
-  const { data: lastCookData } = useLiveQuery(lastCookQuery, [userId]);
-
-  if (!ready) {
-    return { lastCooked: null, lastCookedAt: null, recipes: [], ready: false };
-  }
-
-  // Most recent completed cook → its recipe. A new user with no completed cook
-  // falls back to null (no hero) rather than showing an un-cooked recipe under
-  // the "Last cooked" label.
-  const lastCookedId = lastCookData?.[0]?.recipeId ?? null;
-  const lastCooked = lastCookedId
-    ? data.find((r) => r.id === lastCookedId) ?? null
-    : null;
-
-  return {
-    lastCooked,
-    lastCookedAt: lastCooked ? lastCookData?.[0]?.completedAt ?? null : null,
-    recipes: data,
-    ready: true,
-  };
-}
-
 /**
- * Ids of recipes with at least one completed cook — the inverse of the "Never
- * cooked" filter. Live, so finishing a cook moves a recipe out of that bucket
- * without a reload.
+ * Everything Home's doors read. Takes a resolved userId (Home waits for
+ * useCurrentUserId first) so the live queries never run against a placeholder
+ * user and report an empty library on the way in. Live, so finishing a cook or
+ * importing a recipe updates Home without a reload. Selection rules live in
+ * lib/homeDoors (tested there).
  */
-export function useCookedRecipeIds(): Set<string> {
-  const [userId, setUserId] = useState<string | null>(null);
-  useEffect(() => {
-    getCurrentUserId().then(setUserId).catch(() => setUserId(null));
-  }, []);
+export function useHomeData(userId: string): HomeData {
+  const recipeQuery = db
+    .select({ id: recipes.id, title: recipes.title, duration: recipes.duration })
+    .from(recipes)
+    .where(eq(recipes.userId, userId))
+    // createdAt has one-second resolution; rowid breaks ties by insert order.
+    .orderBy(desc(recipes.createdAt), desc(sql`rowid`));
+  const recipeResult = useLiveQuery(recipeQuery, [userId]);
 
-  const query = db
-    .selectDistinct({ recipeId: cooks.recipeId })
+  const cookQuery = db
+    .select({ recipeId: cooks.recipeId })
     .from(cooks)
-    .where(and(eq(cooks.userId, userId ?? NO_USER), isNotNull(cooks.completedAt)));
-  const { data } = useLiveQuery(query, [userId]);
+    .where(and(eq(cooks.userId, userId), isNotNull(cooks.completedAt)))
+    .orderBy(desc(cooks.completedAt), desc(sql`rowid`));
+  const cookResult = useLiveQuery(cookQuery, [userId]);
 
-  return useMemo(() => new Set((data ?? []).map((row) => row.recipeId)), [data]);
+  const answered = (r: { updatedAt?: Date; error?: unknown }) =>
+    r.updatedAt !== undefined || r.error !== undefined;
+  const ready = answered(recipeResult) && answered(cookResult);
+  const recipeRows = recipeResult.data;
+  const cookRows = cookResult.data;
+
+  return useMemo<HomeData>(
+    () => ({ ...selectHomeDoors(recipeRows ?? [], cookRows ?? []), ready }),
+    [recipeRows, cookRows, ready],
+  );
 }
 
 // Reactive Profile stats. Recomputes whenever any row in the cooks table changes
@@ -235,33 +225,6 @@ export function useOnboardingComplete() {
   }, [refresh]);
 
   return { complete, refresh };
-}
-
-/**
- * Every recipe's tags, keyed by recipe id. Live, so a fresh import's tags show
- * up in the filter row without a reload.
- *
- * Deliberately unscoped by user: callers only ever look up ids that came from
- * useRecipesList, which is already user-scoped, so there is nothing to leak and
- * a join here would buy only cost.
- */
-export function useRecipeTagIndex(): Map<string, string[]> {
-  const query = db
-    .select({ recipeId: recipeTags.recipeId, tag: recipeTags.tag })
-    .from(recipeTags)
-    .orderBy(recipeTags.recipeId, recipeTags.orderIndex);
-
-  const { data } = useLiveQuery(query, []);
-
-  return useMemo(() => {
-    const index = new Map<string, string[]>();
-    for (const row of data ?? []) {
-      const existing = index.get(row.recipeId);
-      if (existing) existing.push(row.tag);
-      else index.set(row.recipeId, [row.tag]);
-    }
-    return index;
-  }, [data]);
 }
 
 /** Long enough to skip the intermediate states of a fast typist. */

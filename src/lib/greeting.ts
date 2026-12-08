@@ -20,24 +20,34 @@ export function normalizeDisplayName(raw: string | null | undefined): string | n
   return capped.length > 0 ? capped : null;
 }
 
-/** Morning 5–11, afternoon 12–16, otherwise evening (including the small hours). */
-export function getTimeGreeting(now: Date): string {
-  const hour = now.getHours();
-  if (hour >= 5 && hour < 12) return 'Good morning';
-  if (hour >= 12 && hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
+export type TimeWord = 'Morning' | 'Afternoon' | 'Evening';
 
-/** "Good evening, Sam" when there is a name, plain "Good evening" when there isn't. */
-export function formatGreeting(now: Date, name: string | null | undefined): string {
-  const greeting = getTimeGreeting(now);
-  const clean = normalizeDisplayName(name);
-  return clean ? `${greeting}, ${clean}` : greeting;
+/** Morning before 12:00, Afternoon 12:00–16:59, Evening from 17:00. */
+export function getTimeWord(now: Date): TimeWord {
+  const hour = now.getHours();
+  if (hour < 12) return 'Morning';
+  if (hour < 17) return 'Afternoon';
+  return 'Evening';
 }
 
 /**
- * The avatar letter, or null when there is no name (the caller then shows the
- * chef-hat icon instead).
+ * Home's greeting line: "Evening, Sam. Where to?" with a name and
+ * "Evening. Where to?" without one. `ending` is the state-specific question
+ * ("Where to?", "Ready to cook?", "Add your first recipe.").
+ */
+export function formatHomeGreeting(
+  now: Date,
+  name: string | null | undefined,
+  ending: string,
+): string {
+  const word = getTimeWord(now);
+  const clean = normalizeDisplayName(name);
+  return clean ? `${word}, ${clean}. ${ending}` : `${word}. ${ending}`;
+}
+
+/**
+ * The Profile avatar letter, or null when there is no name (Profile then shows
+ * the chef-hat icon instead).
  */
 export function nameInitial(name: string | null | undefined): string | null {
   const clean = normalizeDisplayName(name);
