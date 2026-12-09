@@ -1,7 +1,6 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { IngredientChip } from '../../components/IngredientChip';
-import { SectionLabel } from '../../components/SectionLabel';
 import { Text } from '../../components/Text';
 import { TimerToken } from '../../components/TimerToken';
 import type { MeasurementSystem } from '../../data/preferences';
@@ -13,30 +12,33 @@ import {
   scaleInlineAmounts,
 } from '../../lib/units';
 import type { ColorToken } from '../../theme';
-import { spacing } from '../../theme';
-import { COOK_TEXT_MAX_FONT_MULTIPLIER } from './textSize';
+import { CookIngredientChip, type CookChipColors } from './CookIngredientChip';
+import { COOK_TEXT_MAX_FONT_MULTIPLIER, type CookTextScale } from './textSize';
 import type { TimerState } from './useTimerManager';
 
 type RecipeStep = RecipeDetail['steps'][number];
 
 /** The subset of the Cook Mode theme a pane needs to paint itself. */
 export type PaneTheme = {
-  stepNumberColor: ColorToken;
-  sectionLabelColor: ColorToken;
   bodyTextColor: ColorToken;
-  nextPreviewColor: ColorToken;
-  divider: string;
-  chipTheme: 'dark' | 'light';
+  /** Card labels (NEXT, YOU'LL NEED). */
+  accentColor: ColorToken;
+  cardBackground: string;
+  cardTextColor: ColorToken;
+  chip: CookChipColors;
+  timerTheme: 'dark' | 'light';
+  /** Outline running and finished timer pills (Ink only). */
+  timerOutlined: boolean;
+  /** transparent -> background, same rgb, for the bottom fade. */
+  fadeColor: [string, string];
 };
 
 export type CookStepPaneProps = {
   step: RecipeStep;
-  /** Zero-based; displayed as a padded 1-based number. */
-  stepIndex: number;
-  /** The following step, used for the NEXT preview. Undefined on the last step. */
+  /** The following step, used for the NEXT card. Undefined on the last step. */
   nextStep: RecipeStep | undefined;
   theme: PaneTheme;
-  textScale: { fontSize: number; lineHeight: number; columnGap: number };
+  textScale: CookTextScale;
   timers: Record<string, TimerState>;
   onTimerPress: (timerId: string, label: string, durationSeconds: number) => void;
   /** Chips are stored as display strings, so conversion happens at render. */
@@ -113,7 +115,13 @@ function renderStepBody(
       key={key}
       role="cookModeBody"
       color={theme.bodyTextColor}
-      style={{ fontSize: textScale.fontSize, lineHeight: textScale.lineHeight }}
+      style={{
+        fontFamily: 'Inter_600SemiBold',
+        fontWeight: '600',
+        fontSize: textScale.fontSize,
+        lineHeight: textScale.lineHeight,
+        letterSpacing: textScale.letterSpacing,
+      }}
       maxFontSizeMultiplier={COOK_TEXT_MAX_FONT_MULTIPLIER}
     >
       {text}
@@ -144,10 +152,10 @@ function renderStepBody(
     if (seg.type === 'ingredient') {
       const ing = step.ingredients.find((x) => x.id === seg.ingredientId);
       nodes.push(
-        <IngredientChip
+        <CookIngredientChip
           key={`ing-${segIdx}`}
           label={ing ? displayChip(ing.display, system, scale) : ''}
-          theme={theme.chipTheme}
+          colors={theme.chip}
         />,
       );
       return;
@@ -161,7 +169,8 @@ function renderStepBody(
         label={timer.label}
         status={state?.status ?? 'idle'}
         remainingSeconds={state?.remainingSeconds ?? 0}
-        theme={theme.chipTheme}
+        theme={theme.timerTheme}
+        outlined={theme.timerOutlined}
         onPress={() => onTimerPress(timer.id, timer.label, timer.durationSeconds)}
       />,
     );
@@ -169,15 +178,37 @@ function renderStepBody(
   return nodes;
 }
 
+/** The NEXT and YOU'LL NEED cards: same surface, small caps label, 16pt text. */
+function CookCard({
+  label,
+  theme,
+  children,
+}: {
+  label: string;
+  theme: PaneTheme;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[styles.card, { backgroundColor: theme.cardBackground }]}>
+      <Text role="sectionLabel" color={theme.accentColor} maxFontSizeMultiplier={1.3}>
+        {label}
+      </Text>
+      <View style={styles.cardGap} />
+      {children}
+    </View>
+  );
+}
+
 /**
- * One step's content — the scrollable column that slides horizontally during
- * swipe navigation. Extracted from CookModeView so the carousel can mount the
- * previous, current, and next steps simultaneously; each pane owns its own
- * vertical ScrollView so long step text still scrolls independently.
+ * One step's content — the column that slides horizontally during swipe
+ * navigation. Extracted from CookModeView so the carousel can mount the
+ * previous, current, and next steps simultaneously. The step text (and the
+ * YOU'LL NEED card) scroll in the pane's own vertical ScrollView, with a bottom
+ * fade that ends above the NEXT card. The NEXT card sits below the scroll area,
+ * 36 above the controls, and is not rendered on the last step.
  */
 export function CookStepPane({
   step,
-  stepIndex,
   nextStep,
   theme,
   textScale,
@@ -186,112 +217,132 @@ export function CookStepPane({
   system,
   scale,
 }: CookStepPaneProps) {
+  const unnamed = unnamedIngredients(step);
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.scrollInner}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Step number */}
-      <Text role="cookModeStepNumber" color={theme.stepNumberColor} align="right">
-        {String(stepIndex + 1).padStart(2, '0')}
-      </Text>
+    <View style={styles.pane}>
+      <View style={styles.scrollArea}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollInner}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Step body — flex-wrap layout. RN's inline-Pressable-in-Text
+              rendering is unreliable (the timer pill anchors to the text
+              baseline and forces its line taller, breaking the flow above
+              it). Splitting each text segment into per-word <Text> items
+              lets words wrap individually inside a flex row, and chips and
+              the timer pill become ordinary flex items that align on their
+              line. Both are shorter than a 38pt row, so they don't grow it. */}
+          <View style={[styles.stepBody, { columnGap: textScale.columnGap }]}>
+            {renderStepBody(step, theme, textScale, timers, onTimerPress, system, scale)}
+          </View>
 
-      <View style={{ height: spacing.lg }} />
+          {/* Ingredients the step uses without naming them ("heat the oil",
+              "combine all of the dressing ingredients"). The importer lists
+              them on the step with no inline segment; list them here so the
+              amount is still on screen. */}
+          {unnamed.length > 0 && (
+            <View style={styles.needCard}>
+              <CookCard label="YOU'LL NEED" theme={theme}>
+                {unnamed.map((ing) => (
+                  <Text
+                    key={`uses-${ing.id}`}
+                    role="body"
+                    color={theme.cardTextColor}
+                    style={styles.cardText}
+                    maxFontSizeMultiplier={COOK_TEXT_MAX_FONT_MULTIPLIER}
+                  >
+                    {displayChip(ing.display, system, scale)}
+                  </Text>
+                ))}
+              </CookCard>
+            </View>
+          )}
+        </ScrollView>
 
-      {/* Step body — flex-wrap layout. RN's inline-Pressable-in-Text
-          rendering is unreliable (the timer pill anchors to the text
-          baseline and forces its line taller, breaking the flow above
-          it). Splitting each text segment into per-word <Text> items
-          lets words wrap individually inside a flex row, and the pill
-          becomes an ordinary flex item that aligns naturally on its
-          line. cookModeBody lineHeight is 30; TimerToken is sized to
-          30 so rows containing a pill match rows of plain text. */}
-      <View style={[styles.stepBody, { columnGap: textScale.columnGap }]}>
-        {renderStepBody(step, theme, textScale, timers, onTimerPress, system, scale)}
+        {/* Bottom fade — hints at scroll overflow. transparent -> background,
+            ending at the bottom of the scroll area, so it never covers the
+            NEXT card. pointerEvents none keeps scrolling live. */}
+        <LinearGradient pointerEvents="none" colors={theme.fadeColor} style={styles.fade} />
       </View>
 
-      {/* Ingredients the step uses without naming them ("heat the oil",
-          "combine all of the dressing ingredients"). The importer lists them
-          on the step with no inline segment; show them as chips so the
-          amount is still right here. */}
-      {unnamedIngredients(step).length > 0 && (
-        <>
-          <View style={{ height: spacing.lg }} />
-          <SectionLabel color={theme.sectionLabelColor}>YOU&apos;LL NEED</SectionLabel>
-          <View style={{ height: spacing.sm }} />
-          <View style={styles.usesRow}>
-            {unnamedIngredients(step).map((ing) => (
-              <IngredientChip
-                key={`uses-${ing.id}`}
-                label={displayChip(ing.display, system, scale)}
-                theme={theme.chipTheme}
-              />
-            ))}
-          </View>
-        </>
-      )}
-
-      <View style={{ height: spacing.xl }} />
-
-      {/* Divider */}
-      <View style={[styles.divider, { backgroundColor: theme.divider }]} />
-
-      <View style={{ height: spacing.lg }} />
-
-      {/* NEXT preview */}
       {nextStep ? (
-        <>
-          <SectionLabel color={theme.sectionLabelColor}>NEXT</SectionLabel>
-          <View style={{ height: spacing.sm }} />
-          <Text role="cookModeBody" color={theme.nextPreviewColor} numberOfLines={2}>
-            {stepToPlainText(nextStep, system, scale)}
-          </Text>
-        </>
-      ) : (
-        <>
-          <SectionLabel color={theme.sectionLabelColor}>LAST STEP</SectionLabel>
-          <View style={{ height: spacing.sm }} />
-          <Text role="cookModeBody" color={theme.nextPreviewColor} numberOfLines={2}>
-            Plate it up, then tap Finish.
-          </Text>
-        </>
-      )}
-    </ScrollView>
+        <View style={styles.nextCard}>
+          <CookCard label="NEXT" theme={theme}>
+            <Text
+              role="body"
+              color={theme.cardTextColor}
+              style={styles.cardText}
+              numberOfLines={3}
+              maxFontSizeMultiplier={1.3}
+            >
+              {stepToPlainText(nextStep, system, scale)}
+            </Text>
+          </CookCard>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
+const SIDE = 24;
+const FADE_HEIGHT = 32;
+
 const styles = StyleSheet.create({
+  pane: {
+    flex: 1,
+    // The NEXT card (or, on the last step, the scroll area) ends 36 above the
+    // controls.
+    paddingBottom: 36,
+  },
+  scrollArea: {
+    flex: 1,
+  },
   scroll: {
     flex: 1,
   },
   scrollInner: {
-    paddingHorizontal: spacing.lg,
-    // Bottom padding so the last line scrolls past the fade gradient
-    // (FADE_HEIGHT) before hitting the nav bar.
-    paddingBottom: 32,
+    paddingHorizontal: SIDE,
+    // The last line scrolls clear of the fade before the scroll area ends.
+    paddingBottom: FADE_HEIGHT,
+  },
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: FADE_HEIGHT,
   },
   stepBody: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    // columnGap approximates a single space at the 20pt body font.
-    // rowGap stays 0 — each word/chip flex item already provides its own
-    // lineHeight (30pt), so wrapped rows have the same vertical rhythm
-    // as the prior single-Text rendering.
-    columnGap: 5,
+    // columnGap is set per text size (about a quarter em). rowGap stays 0 —
+    // each word carries its own line height, so wrapped rows keep the step
+    // text's rhythm.
     rowGap: 0,
-  },
-  divider: {
-    height: 1,
   },
   glued: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  usesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+  needCard: {
+    marginTop: 24,
+  },
+  nextCard: {
+    marginTop: 16,
+    marginHorizontal: SIDE,
+  },
+  card: {
+    borderRadius: 22,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+  },
+  cardGap: {
+    height: 8,
+  },
+  cardText: {
+    fontSize: 16,
+    lineHeight: 22,
   },
 });

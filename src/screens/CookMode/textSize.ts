@@ -1,9 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { typography } from '../../theme';
 
 // Cook Mode's in-app step-text scale. Separate from iOS Dynamic Type (which
 // stays enabled app-wide) — this is an additional Cook-Mode-only override on the
-// step INSTRUCTION text. The step number and ingredient/timer chips do NOT scale.
+// step INSTRUCTION text. Ingredient and timer chips do NOT scale with it.
 export type CookTextSize = 'M' | 'L' | 'XL';
 
 export const COOK_TEXT_SIZE_ORDER: CookTextSize[] = ['M', 'L', 'XL'];
@@ -14,20 +13,34 @@ export const COOK_TEXT_SIZE_LABELS: Record<CookTextSize, string> = {
   XL: 'Extra Large',
 };
 
-type CookTextScale = { fontSize: number; lineHeight: number; columnGap: number };
+export type CookTextScale = {
+  fontSize: number;
+  lineHeight: number;
+  letterSpacing: number;
+  columnGap: number;
+};
 
-// M mirrors the cookModeBody token exactly, so the default ('M') is a no-op and
-// the established Cook Mode minimum (cookModeBody.fontSize) is never undercut.
-// L / XL step up 6pt each, keeping the ~1.5 line-height ratio. columnGap (the
-// inter-word space in the flex-wrap layout) scales with size so words don't
-// crowd at XL.
-const BASE_SIZE = typography.cookModeBody.fontSize;
-const BASE_LINE = typography.cookModeBody.lineHeight ?? Math.round(BASE_SIZE * 1.5);
+/** Step text at the default size (M): 28/600, line-height 1.34, tracking -0.02em. */
+export const COOK_STEP_BASE_SIZE = 28;
+const LINE_HEIGHT_RATIO = 1.34;
+const TRACKING_EM = -0.02;
 
+function stepScale(fontSize: number, columnGap: number): CookTextScale {
+  return {
+    fontSize,
+    lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO),
+    letterSpacing: fontSize * TRACKING_EM,
+    columnGap,
+  };
+}
+
+// M is the 28pt default. L / XL step up 6pt each from it, as the old 20pt scale
+// did, with the same line-height ratio and tracking. columnGap (the inter-word
+// space in the flex-wrap layout) is about a quarter em.
 export const COOK_TEXT_SCALE: Record<CookTextSize, CookTextScale> = {
-  M: { fontSize: BASE_SIZE, lineHeight: BASE_LINE, columnGap: 5 },
-  L: { fontSize: BASE_SIZE + 6, lineHeight: BASE_LINE + 8, columnGap: 6 },
-  XL: { fontSize: BASE_SIZE + 12, lineHeight: BASE_LINE + 16, columnGap: 8 },
+  M: stepScale(COOK_STEP_BASE_SIZE, 7),
+  L: stepScale(COOK_STEP_BASE_SIZE + 6, 8),
+  XL: stepScale(COOK_STEP_BASE_SIZE + 12, 10),
 };
 
 // Bounds how far Dynamic Type can scale the (already slider-scaled) step text,

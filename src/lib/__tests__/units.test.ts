@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-import { convertLeadingAmount, convertTemperatures, scaleAmount } from '../units.ts';
+import { convertLeadingAmount, convertTemperatures, scaleAmount, splitLeadingAmount } from '../units.ts';
 
 // convertLeadingAmount exists because Cook Mode stores ingredient chips as
 // pre-rendered display strings ("2 tbsp olive oil"), not structured amounts —
@@ -184,4 +184,28 @@ Deno.test('the pound family lands on figures cooks recognize', () => {
 Deno.test('a clean value beside a landmark keeps its own number', () => {
   // 450 g halved is 225, a real measurement — not a stray half-pound.
   assertEquals(scaleAmount('450 g flour', 0.5), '225 g flour');
+});
+
+// ── splitLeadingAmount (Cook Mode two-tone chips) ───────────────────────────
+
+Deno.test('splitLeadingAmount separates a quantity and unit from the name', () => {
+  assertEquals(splitLeadingAmount('2 tbsp olive oil'), { amount: '2 tbsp', name: 'olive oil' });
+  assertEquals(splitLeadingAmount('1 1/2 cups flour'), { amount: '1 1/2 cups', name: 'flour' });
+  assertEquals(splitLeadingAmount('30 ml olive oil'), { amount: '30 ml', name: 'olive oil' });
+  assertEquals(splitLeadingAmount('½ tsp salt'), { amount: '½ tsp', name: 'salt' });
+});
+
+Deno.test('splitLeadingAmount treats a bare count as the amount', () => {
+  assertEquals(splitLeadingAmount('2 large eggs'), { amount: '2', name: 'large eggs' });
+  assertEquals(splitLeadingAmount('3'), { amount: '3', name: '' });
+  assertEquals(splitLeadingAmount('2 tbsp'), { amount: '2 tbsp', name: '' });
+});
+
+Deno.test('splitLeadingAmount leaves what it cannot split whole, as the name', () => {
+  assertEquals(splitLeadingAmount('2-3 tbsp olive oil'), { amount: '', name: '2-3 tbsp olive oil' });
+  assertEquals(splitLeadingAmount('2 to 3 cups stock'), { amount: '', name: '2 to 3 cups stock' });
+  assertEquals(splitLeadingAmount('9x13 pan'), { amount: '', name: '9x13 pan' });
+  assertEquals(splitLeadingAmount('425°F oven'), { amount: '', name: '425°F oven' });
+  assertEquals(splitLeadingAmount('salt to taste'), { amount: '', name: 'salt to taste' });
+  assertEquals(splitLeadingAmount('  '), { amount: '', name: '' });
 });

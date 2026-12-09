@@ -17,6 +17,9 @@ export interface TextProps {
   // Used by Cook Mode's M/L/XL slider so an XL size + max accessibility setting
   // can't compound into a layout-breaking size. Undefined = RN default (uncapped).
   maxFontSizeMultiplier?: number;
+  // Shrink to fit `numberOfLines` instead of wrapping or truncating (iOS).
+  // Cook Mode's ingredient chips use it.
+  adjustsFontSizeToFit?: boolean;
   children: React.ReactNode;
 }
 
@@ -27,6 +30,7 @@ export function Text({
   numberOfLines,
   style,
   maxFontSizeMultiplier,
+  adjustsFontSizeToFit,
   children,
 }: TextProps) {
   const spec = typography[role];
@@ -36,6 +40,7 @@ export function Text({
     <RNText
       numberOfLines={numberOfLines}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
+      adjustsFontSizeToFit={adjustsFontSizeToFit}
       style={[
         {
           fontFamily: spec.fontFamily,

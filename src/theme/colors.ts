@@ -5,8 +5,9 @@ export const colors = {
   oat: '#E9DDCF',
   /**
    * DECORATIVE on light surfaces (fails AA on Cream). On plain Ink it passes AA
-   * (6.13:1), so it can carry labels there — but not on the 12–14% Cream raised
-   * surfaces over Ink (AffiliateCard, capsule active pill), where it drops to ~4.3:1.
+   * (6.13:1), so it can carry labels there, and on Cook Mode's 8% cards (4.94:1)
+   * and 10% chips (4.65:1) — but not on 12–14% Cream raised surfaces over Ink
+   * (AffiliateCard, capsule active pill), where it drops to ~4.3:1.
    */
   clay: '#C98F63',
   /** Primary CTA, logo. WCAG AA on cream (6.97:1). Darkened from legacy #A85D3B. Never text on Ink (2.18:1). */
@@ -18,7 +19,7 @@ export const colors = {
   white: '#FFFFFF',
   /** Secondary text and idle icons on Ink. AAA on ink (10.05:1); not for Cream surfaces. */
   muteOnDark: '#CFC6BA',
-  /** Tinted ink (45%) for the Cook Mode NEXT preview on cream */
+  /** Tinted ink (45%) for placeholders and inactive labels on cream. Not for body text (fails AA). */
   inkMuted: 'rgba(31, 28, 25, 0.45)',
 } as const;
 

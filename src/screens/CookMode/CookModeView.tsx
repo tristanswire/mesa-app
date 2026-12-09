@@ -1,13 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { ImpactFeedbackStyle } from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { Moon, Sun, Type, X } from 'lucide-react-native';
+import { ArrowRight, ChevronLeft, SlidersHorizontal } from 'lucide-react-native';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ActionSheetIOS, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActionSheetIOS, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -18,77 +17,88 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, type ButtonProps } from '../../components/Button';
 import { IconButton } from '../../components/IconButton';
-import { SectionLabel } from '../../components/SectionLabel';
+import { Text } from '../../components/Text';
 import { CookStepPane, type PaneTheme } from './CookStepPane';
 import { completeCook } from '../../data/cooks';
 import { useRecipeDetail } from '../../data/hooks';
 import { getUserPreferences, type MeasurementSystem } from '../../data/preferences';
 import type { MainStackParamList } from '../../navigation/types';
 import type { ColorToken } from '../../theme';
-import { colors, spacing } from '../../theme';
+import { colors } from '../../theme';
 import { COOK_TEXT_SCALE, COOK_TEXT_SIZE_LABELS, type CookTextSize } from './textSize';
 import { useTimerManager } from './useTimerManager';
 
+// Light mirrors dark one for one: Ink -> Cream background, Cream -> Ink text,
+// muteOnDark -> Mute labels, Clay -> Terracotta accents, Cream tints -> Ink
+// tints, and the 8% / 10% Cream surfaces -> Oat. Terracotta (the Next button
+// and the running timer) is the same in both.
 type CookTheme = {
   background: string;
   statusBarStyle: 'light' | 'dark';
-  // Primary CTA fill must contrast with `background`: `cookPrimary` is a Cream
-  // fill (for Ink), `primary` is a Terracotta fill (for Cream). Picking per
-  // theme keeps the button from rendering background-on-background.
-  primaryButtonVariant: ButtonProps['variant'];
-  secondaryButtonVariant: ButtonProps['variant'];
-  overflowTint: ColorToken;
-  stepNumberColor: ColorToken;
-  sectionLabelColor: ColorToken;
-  bodyTextColor: ColorToken;
-  nextPreviewColor: ColorToken;
-  divider: string;
-  chipTheme: 'dark' | 'light';
-  dotInactive: string;
-  // For the bottom fade gradient above the nav bar — must match `background`
-  // in rgb so the gradient resolves transparent -> background cleanly.
-  fadeColor: [string, string];
+  /** Exit, the step counter and the settings icon. */
+  labelColor: ColorToken;
+  /** Recipe label, card labels, the current dot and chip amounts. */
+  accentColor: ColorToken;
+  dotDone: string;
+  dotUpcoming: string;
+  prevBorder: string;
+  prevIcon: string;
+  pane: PaneTheme;
 };
 
 const THEMES: Record<'dark' | 'light', CookTheme> = {
   dark: {
     background: colors.ink,
     statusBarStyle: 'light',
-    // Cream fill / Ink text — Terracotta fails contrast on Ink (2.18:1).
-    primaryButtonVariant: 'cookPrimary',
-    secondaryButtonVariant: 'cookSecondary',
-    overflowTint: 'cream',
-    stepNumberColor: 'muteOnDark',
-    // Labels on Ink are Clay or muteOnDark only; muteOnDark is 10.05:1.
-    sectionLabelColor: 'muteOnDark',
-    bodyTextColor: 'cream',
-    nextPreviewColor: 'muteOnDark',
-    divider: 'rgba(247, 242, 234, 0.2)',
-    chipTheme: 'dark',
-    dotInactive: 'rgba(247, 242, 234, 0.3)',
-    fadeColor: ['rgba(31, 28, 25, 0)', 'rgba(31, 28, 25, 1)'],
+    labelColor: 'muteOnDark', // 10.05:1 on Ink
+    accentColor: 'clay', // 6.13:1 on Ink
+    dotDone: 'rgba(247, 242, 234, 0.55)',
+    dotUpcoming: 'rgba(247, 242, 234, 0.2)',
+    prevBorder: 'rgba(247, 242, 234, 0.4)',
+    prevIcon: colors.cream,
+    pane: {
+      bodyTextColor: 'cream', // 15.22:1
+      accentColor: 'clay', // 4.95:1 on the 8% card
+      cardBackground: 'rgba(247, 242, 234, 0.08)',
+      cardTextColor: 'muteOnDark', // 8.11:1 on the 8% card
+      chip: {
+        // 10%, not the board's 12%: Clay amounts on a 12% chip are 4.34:1,
+        // under AA; at 10% they are 4.66:1 (Cream names 11.56:1).
+        background: 'rgba(247, 242, 234, 0.1)',
+        amount: 'clay',
+        name: 'cream',
+      },
+      timerTheme: 'dark',
+      timerOutlined: true,
+      fadeColor: ['rgba(31, 28, 25, 0)', 'rgba(31, 28, 25, 1)'],
+    },
   },
   light: {
     background: colors.cream,
     statusBarStyle: 'dark',
-    // Terracotta fill — the app-wide primary CTA. `cookPrimary` here would be a
-    // Cream fill on a Cream background, i.e. an invisible button.
-    primaryButtonVariant: 'primary',
-    secondaryButtonVariant: 'secondary',
-    overflowTint: 'mute',
-    // Terracotta passes AA on Cream (6.97:1) and anchors the step as brand accent.
-    stepNumberColor: 'terracotta',
-    sectionLabelColor: 'mute',
-    bodyTextColor: 'ink',
-    nextPreviewColor: 'inkMuted',
-    divider: 'rgba(31, 28, 25, 0.1)',
-    chipTheme: 'light',
-    dotInactive: 'rgba(31, 28, 25, 0.2)',
-    fadeColor: ['rgba(247, 242, 234, 0)', 'rgba(247, 242, 234, 1)'],
+    labelColor: 'mute', // 6.62:1 on Cream
+    accentColor: 'terracotta', // 6.97:1 on Cream
+    dotDone: 'rgba(31, 28, 25, 0.55)',
+    dotUpcoming: 'rgba(31, 28, 25, 0.2)',
+    prevBorder: 'rgba(31, 28, 25, 0.4)',
+    prevIcon: colors.ink,
+    pane: {
+      bodyTextColor: 'ink', // 15.22:1
+      accentColor: 'terracotta', // 5.81:1 on Oat
+      cardBackground: colors.oat,
+      cardTextColor: 'mute', // 5.52:1 on Oat (the old inkMuted preview was 2.78:1)
+      chip: { background: colors.oat, amount: 'terracotta', name: 'ink' },
+      timerTheme: 'light',
+      timerOutlined: false,
+      fadeColor: ['rgba(247, 242, 234, 0)', 'rgba(247, 242, 234, 1)'],
+    },
   },
 };
+
+/** Top padding below the safe-area inset, matching Home. */
+const TOP_BELOW_INSET = 15;
+const SIDE = 24;
 
 // Swipe must be deliberate: commit on either enough horizontal travel OR a
 // fast flick in the same direction. Distance is a fraction of screen width so
@@ -139,27 +149,32 @@ export function CookModeView({
   const { data: recipe, loading } = useRecipeDetail(recipeId);
   const { timers, startTimer, cancelTimer, dismissCompletedTimer } = useTimerManager();
 
-  const showOverflow = useCallback(() => {
+  const showSettings = useCallback(() => {
     // Fixed option order so the index→action mapping below stays stable. The
     // current text size is marked with a checkmark.
     const sizeLabel = (size: CookTextSize) =>
       `Text size: ${COOK_TEXT_SIZE_LABELS[size]}${textSize === size ? '  ✓' : ''}`;
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        // Light/dark and exit are their own buttons in the top bar now; this
-        // sheet is only text size.
-        options: ['Cancel', sizeLabel('M'), sizeLabel('L'), sizeLabel('XL')],
+        options: [
+          'Cancel',
+          theme === 'dark' ? 'Switch to light' : 'Switch to dark',
+          sizeLabel('M'),
+          sizeLabel('L'),
+          sizeLabel('XL'),
+        ],
         cancelButtonIndex: 0,
-        title: 'Text size',
+        title: 'Cook settings',
         userInterfaceStyle: theme,
       },
       (buttonIndex) => {
-        if (buttonIndex === 1) onSetTextSize('M');
-        else if (buttonIndex === 2) onSetTextSize('L');
-        else if (buttonIndex === 3) onSetTextSize('XL');
+        if (buttonIndex === 1) onToggleTheme?.();
+        else if (buttonIndex === 2) onSetTextSize('M');
+        else if (buttonIndex === 3) onSetTextSize('L');
+        else if (buttonIndex === 4) onSetTextSize('XL');
       },
     );
-  }, [theme, textSize, onSetTextSize]);
+  }, [theme, textSize, onSetTextSize, onToggleTheme]);
 
   const [stepIndex, setStepIndex] = useState(initialStepIndex);
   const { width: screenWidth } = useWindowDimensions();
@@ -345,19 +360,9 @@ export function CookModeView({
   lastIndexSV.value = steps.length - 1;
 
   // Cook Mode step-text scale (M/L/XL). Applies to the instruction text only —
-  // the step number and ingredient/timer chips keep their own sizes.
+  // ingredient chips and timer pills keep their own sizes.
   const textScale = COOK_TEXT_SCALE[textSize];
-
-  // The pane-facing slice of the active theme. Identical values to before the
-  // carousel refactor — light and dark are unchanged by the animation work.
-  const paneTheme: PaneTheme = {
-    stepNumberColor: tc.stepNumberColor,
-    sectionLabelColor: tc.sectionLabelColor,
-    bodyTextColor: tc.bodyTextColor,
-    nextPreviewColor: tc.nextPreviewColor,
-    divider: tc.divider,
-    chipTheme: tc.chipTheme,
-  };
+  const paneTheme = tc.pane;
 
   // Timer taps cycle idle -> running -> cancel, and dismiss once completed.
   const handleTimerPress = (timerId: string, label: string, durationSeconds: number) => {
@@ -371,37 +376,61 @@ export function CookModeView({
     <View style={[styles.root, { backgroundColor: tc.background }]}>
       <StatusBar style={tc.statusBarStyle} />
 
-      {/* ── Top bar ──────────────────────────────────────────────────── */}
-      <View style={[styles.topBar, { paddingTop: insets.top + spacing.sm }]}>
-        {/* Exit, visible. It used to be the last item in the overflow menu. */}
-        <View style={styles.topBarSide}>
-          <IconButton
-            icon={X}
-            tint={tc.overflowTint}
-            size="md"
+      {/* ── Header: top row, progress dots, recipe label ──────────────── */}
+      <View style={[styles.header, { paddingTop: insets.top + TOP_BELOW_INSET }]}>
+        <View style={styles.topRow}>
+          <Pressable
             onPress={() => navigation.goBack()}
+            accessibilityRole="button"
             accessibilityLabel="Exit cook mode"
+            hitSlop={{ top: 0, bottom: 0, left: 12, right: 12 }}
+            style={({ pressed }) => [styles.exit, pressed && styles.pressed]}
+          >
+            <Text role="body" color={tc.labelColor} style={styles.exitText} maxFontSizeMultiplier={1.3}>
+              Exit
+            </Text>
+          </Pressable>
+          <View style={styles.topRowSpacer} />
+          <Text role="body" color={tc.labelColor} style={styles.counter} maxFontSizeMultiplier={1.3}>
+            {`Step ${stepIndex + 1} of ${steps.length}`}
+          </Text>
+          <IconButton
+            icon={SlidersHorizontal}
+            tint={tc.labelColor}
+            size="md"
+            onPress={showSettings}
+            accessibilityLabel="Cook settings"
           />
         </View>
-        <SectionLabel color={tc.sectionLabelColor}>{`STEP ${stepIndex + 1} OF ${steps.length}`}</SectionLabel>
-        <View style={[styles.topBarSide, styles.topBarRight]}>
-          {/* A real toggle. The old sun was decoration that only showed in
-              light mode, and switching lived in the menu. */}
-          <IconButton
-            icon={theme === 'dark' ? Sun : Moon}
-            tint={tc.overflowTint}
-            size="md"
-            onPress={() => onToggleTheme?.()}
-            accessibilityLabel={theme === 'dark' ? 'Switch to light' : 'Switch to dark'}
-          />
-          <IconButton
-            icon={Type}
-            tint={tc.overflowTint}
-            size="md"
-            onPress={showOverflow}
-            accessibilityLabel="Text size"
-          />
+
+        {/* Progress dots. Hidden from VoiceOver: the counter says the same. */}
+        <View
+          style={styles.dots}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {steps.map((_, i) => (
+            <View
+              key={i}
+              style={[
+                styles.dot,
+                i === stepIndex
+                  ? { width: 24, backgroundColor: colors[tc.accentColor] }
+                  : { width: 8, backgroundColor: i < stepIndex ? tc.dotDone : tc.dotUpcoming },
+              ]}
+            />
+          ))}
         </View>
+
+        <Text
+          role="sectionLabel"
+          color={tc.accentColor}
+          style={styles.recipeLabel}
+          numberOfLines={2}
+          maxFontSizeMultiplier={1.4}
+        >
+          {recipe.title}
+        </Text>
       </View>
 
       {/* ── Content ──────────────────────────────────────────────────── */}
@@ -436,7 +465,6 @@ export function CookModeView({
                 >
                   <CookStepPane
                     step={paneStep}
-                    stepIndex={paneIndex}
                     nextStep={steps[paneIndex + 1]}
                     theme={paneTheme}
                     textScale={textScale}
@@ -450,55 +478,36 @@ export function CookModeView({
             })}
           </Animated.View>
         </GestureDetector>
-
-        {/* Bottom fade — hints at scroll overflow. transparent -> background
-            so it visually dissolves the last line into the nav bar without a
-            hard edge. pointerEvents none keeps scroll + button taps live. */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={tc.fadeColor}
-          style={styles.fade}
-        />
       </View>
 
-      {/* ── Bottom bar ───────────────────────────────────────────────── */}
-      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + spacing.base }]}>
-        {/* Step indicator dots */}
-        <View style={styles.dots}>
-          {steps.map((_, i) => (
-            <View
-              key={i}
-              style={[
-                styles.dot,
-                {
-                  width: i === stepIndex ? 6 : 4,
-                  backgroundColor: i === stepIndex ? colors.terracotta : tc.dotInactive,
-                },
-              ]}
-            />
-          ))}
-        </View>
-
-        <View style={{ height: spacing.base }} />
-
-        {/* Navigation buttons */}
-        <View style={styles.navRow}>
-          <View style={styles.navBtn}>
-            <Button
-              variant={tc.secondaryButtonVariant}
-              label="← Previous"
-              onPress={handlePrev}
-              disabled={isFirstStep}
-            />
-          </View>
-          <View style={styles.navBtn}>
-            <Button
-              variant={tc.primaryButtonVariant}
-              label={isLastStep ? 'Finish' : 'Next Step →'}
-              onPress={handleNext}
-            />
-          </View>
-        </View>
+      {/* ── Controls ─────────────────────────────────────────────────── */}
+      <View style={[styles.controls, { paddingBottom: insets.bottom + 4 }]}>
+        <Pressable
+          onPress={handlePrev}
+          disabled={isFirstStep}
+          accessibilityRole="button"
+          accessibilityLabel="Previous step"
+          accessibilityState={{ disabled: isFirstStep }}
+          style={({ pressed }) => [
+            styles.prev,
+            { borderColor: tc.prevBorder },
+            isFirstStep && styles.disabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          <ChevronLeft size={24} strokeWidth={1.5} color={tc.prevIcon} />
+        </Pressable>
+        <Pressable
+          onPress={handleNext}
+          accessibilityRole="button"
+          accessibilityLabel={isLastStep ? 'Finish' : 'Next step'}
+          style={({ pressed }) => [styles.next, pressed && styles.pressed]}
+        >
+          <Text role="body" color="cream" style={styles.nextText} maxFontSizeMultiplier={1.3}>
+            {isLastStep ? 'Finish' : 'Next'}
+          </Text>
+          <ArrowRight size={20} strokeWidth={1.5} color={colors.cream} />
+        </Pressable>
       </View>
     </View>
   );
@@ -508,27 +517,54 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  // ── Top bar ─────────────────────────────────────────────────────────
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.sm,
-    paddingBottom: spacing.sm,
+  // ── Header ──────────────────────────────────────────────────────────
+  header: {
+    paddingHorizontal: SIDE,
   },
-  // Equal-width sides so the step counter stays centred.
-  topBarSide: {
-    width: 96,
+  topRow: {
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  topBarRight: {
-    justifyContent: 'flex-end',
+  exit: {
+    height: 44,
+    justifyContent: 'center',
+  },
+  exitText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  topRowSpacer: {
+    flex: 1,
+  },
+  counter: {
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  dots: {
+    marginTop: 14,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  dot: {
+    height: 8,
+    borderRadius: 4,
+  },
+  recipeLabel: {
+    marginTop: 36,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 12 * 0.16,
   },
   // ── Content ─────────────────────────────────────────────────────────
   contentWrap: {
     flex: 1,
-    position: 'relative',
+    marginTop: 14,
   },
   // The sliding row fills contentWrap; panes are absolutely positioned within
   // it at -1/0/+1 screen widths so only the transform animates.
@@ -540,32 +576,41 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
   },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 24,
-  },
-  // ── Bottom bar ──────────────────────────────────────────────────────
-  bottomBar: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.base,
-  },
-  dots: {
+  // ── Controls ────────────────────────────────────────────────────────
+  controls: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: SIDE,
+  },
+  prev: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1.5,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  dot: {
-    height: 4,
-    borderRadius: 2,
-  },
-  navRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  navBtn: {
+  next: {
     flex: 1,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.terracotta,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  nextText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    fontSize: 17,
+    lineHeight: 22,
+  },
+  disabled: {
+    opacity: 0.35,
+  },
+  pressed: {
+    opacity: 0.85,
   },
 });

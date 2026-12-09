@@ -195,6 +195,33 @@ export function convertLeadingAmount(text: string, system: MeasurementSystem): s
 }
 
 /**
+ * Split an ingredient display string into its leading amount and the name
+ * after it, for Cook Mode's two-tone chips: "2 tbsp olive oil" →
+ * { amount: "2 tbsp", name: "olive oil" }, "2 large eggs" → { "2", "large eggs" }.
+ * Run it on the already scaled and converted string, so the parts always
+ * match what the chip used to show. Anything it can't split cleanly (ranges,
+ * dimensions, temperatures, no leading number) comes back whole as the name;
+ * joining amount and name with one space reproduces the trimmed input.
+ */
+export function splitLeadingAmount(text: string): { amount: string; name: string } {
+  const raw = (text ?? '').trim();
+  if (!raw) return { amount: '', name: '' };
+
+  const withUnit = parseQuantityAndUnit(raw);
+  if (withUnit) {
+    const amount = raw.slice(0, raw.length - withUnit.remainder.length).trim();
+    return { amount, name: withUnit.remainder };
+  }
+
+  const qty = parseLeadingQuantity(raw);
+  if (!qty) return { amount: '', name: raw };
+  if (!qty.rest) return { amount: raw, name: '' };
+  // "2-3 tbsp", "2 to 3 cups", "9x13 pan", "425°F": not one amount and a name.
+  if (/^(?:[-–—x×°]|to\s|or\s|degrees?\b)/i.test(qty.rest)) return { amount: '', name: raw };
+  return { amount: raw.slice(0, raw.length - qty.rest.length).trim(), name: qty.rest };
+}
+
+/**
  * Convert every temperature in a free-text string: "Preheat oven to 425°F" →
  * "Preheat oven to 218°C".
  *

@@ -60,7 +60,7 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 |-------|-----|-----|
 | Cream | `#F7F2EA` | Primary background |
 | Oat | `#E9DDCF` | Cards / secondary |
-| Clay | `#C98F63` | Decorative on light surfaces — never text/functional icons on Cream. On plain Ink it may carry labels and Cook Mode ingredient text (6.13:1) |
+| Clay | `#C98F63` | Decorative on light surfaces — never text/functional icons on Cream. On plain Ink it may carry labels (6.13:1); in Cook Mode also the labels on 8% Cream cards (4.94:1) and ingredient amounts on 10% Cream chips (4.65:1). Not on 12%+ Cream tints (fails AA) |
 | Terracotta | `#8A3A1E` | CTAs / logo (AA-compliant). Never text on Ink (2.18:1) |
 | Mute | `#5E544B` | Secondary text, icons and section labels on light surfaces (replaces Olive Dark) |
 | Ink | `#1F1C19` | Primary text, and the dark surface: capsule nav, Cook Mode and Post-Cook dark (replaces Pine) |
@@ -78,11 +78,11 @@ Ink replaces Pine, Mute `#5E544B` replaces Olive Dark, and muteOnDark `#CFC6BA` 
 ### 2.3 Typography & icons
 - 🟢 2.3.1 — Inter is the only font family
 - 🟢 2.3.2 — Lucide icons at 1.5px stroke by default; up to 2px is allowed for small glyphs (≤16pt) so they hold their weight. Ink on light surfaces
-- 🟢 2.3.3 — Clay is NOT used for any functional icon or text on Cream (2.48:1 fail) — grep for Clay used as text/icon color. The one exception is the Cook Mode ingredient text on Ink (2.3.4)
-- 🟢 2.3.4 — Ingredient references in Cook Mode steps are **colored text at weight 500**, by design: no pill, background or border. Clay on Ink, Terracotta on Cream. The color shift (plus the amount in the text) marks the ingredient, and weight 500 matches the surrounding step text so the line doesn't change shape
+- 🟢 2.3.3 — Clay is NOT used for any functional icon or text on Cream (2.48:1 fail) — grep for Clay used as text/icon color. Clay text appears only on Ink surfaces (2.1)
+- 🟢 2.3.4 — Ingredient references in Cook Mode steps are **two-tone chips inside the sentence**: dark = 10% Cream fill, Clay amount at 700, Cream name at 600; light = Oat fill, Terracotta amount, Ink name. Radius 10, horizontal padding 8. Chips stay at 28pt (they do not follow M/L/XL), never break across lines, and shrink to fit when wider than a line (3.4.1). The board's 12% fill is 10% because Clay on 12% is 4.34:1
 
 ### 2.4 Contrast safety (🟢 Structural where checkable)
-- 🟢 2.4.1 — No Terracotta CTA or Terracotta text placed on an Ink surface (2.18:1 fail). Cook Mode CTAs use Cream/Oat fills. Labels on Ink use Clay or muteOnDark
+- 🟢 2.4.1 — No Terracotta **text** on an Ink surface (2.18:1 fail), and no Terracotta shape on Ink identified only by its edge (an unoutlined timer pill). A Terracotta-filled CTA with a Cream label is allowed on Ink (label 6.97:1): Cook Mode's Next/Finish is one, by design. This reverses the MESA-009 approach for Cook Mode only; Post-Cook still uses the Cream `cookPrimary` button, so the two CTAs now differ. Labels on Ink use Clay or muteOnDark
 - 🟢 2.4.2 — `SUPPORT_EMAIL` defined as a single constant in `src/lib/constants.ts`
 
 ---
@@ -122,14 +122,23 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 
 ### 3.4 Cook Mode (🟡 — Mesa's core wedge, audit carefully)
 - Ink dark surface by default: Cook Mode **always opens in Ink dark**, whatever the system appearance
-- 🟡 3.4.1 — Inline ingredients render INSIDE the step sentence with amount chips (the defining feature)
-- 🟡 3.4.2 — Timer token renders inline; idle = Oat pill with Ink text on Ink, active = Terracotta countdown, completed = Mute pill
+- Layout (board CookMode, Ink): full screen, no nav, side padding 24, top padding safe area + 15 (as Home), status bar light. From the top:
+  - Top row, 44 tall: "Exit" text button (16/600, muteOnDark) left; "Step {n} of {total}" (14/600, muteOnDark) right, just left of a 44×44 Cook settings button (Lucide sliders-horizontal, 22, stroke 1.5, muteOnDark, label "Cook settings")
+  - Progress dots 14 below: gap 6, 8 tall, radius 4. Done 8 wide Cream 55%, current 24 wide Clay, upcoming 8 wide Cream 20%. Hidden from VoiceOver
+  - Recipe title label 36 below: caps 12/600, tracking 0.16em, Clay
+  - Step text 14 below: 28/600, line-height 1.34, tracking −0.02em, Cream. Scrolls, with a bottom fade that ends above the Next card
+  - "You'll need" card under the step text (unnamed ingredients only): Cream 8% fill, radius 22, padding 18/20, "YOU'LL NEED" 11/600 caps Clay, items 16 muteOnDark
+  - Next card pinned 36 above the controls, same style: "NEXT" label, then the next step's text 16 muteOnDark, line-height 1.4, max 3 lines. Hidden on the last step
+  - Controls 4 above the bottom inset, gap 12: Previous (56 circle, 1.5 border Cream 40%, Cream chevron-left, "Previous step", disabled and dimmed on step 1) and Next (fills the row, 56 tall, radius 28, Terracotta, Cream "Next" 17/600 + arrow 20; "Finish" on the last step)
+- 🟡 3.4.1 — Inline ingredients render INSIDE the step sentence as two-tone chips (2.3.4) (the defining feature). Metric conversion and serving scale apply to chips as before
+- 🟡 3.4.2 — Timer token renders inline; idle = Oat pill with Ink text, running = Terracotta countdown with Cream text, completed = Mute pill. On Ink, running and completed pills carry a 1.5 muteOnDark outline (Terracotta and Mute alone are under 3:1 against Ink); the idle outline matches its fill so the pill never changes size
 - 🟡 3.4.3 — Tapping a timer token starts a named countdown
-- 🟡 3.4.4 — Swipe left/right navigates steps, and **Previous / Next Step buttons** sit at the bottom (these replace the earlier tap-the-screen-edges backup; there are no edge taps). Next becomes Finish on the last step
+- 🟡 3.4.4 — Swipe left/right navigates steps, and the **Previous / Next buttons** sit at the bottom (these replace the earlier tap-the-screen-edges backup; there are no edge taps). Next becomes Finish on the last step
 - 🟡 3.4.5 — Screen wake lock is active while Cook Mode is open
-- 🟡 3.4.6 — Cook Mode opens Ink dark by default and does **not** follow the system appearance. The sun/moon toggle in the top bar switches light/dark, and the choice is saved (`cook_mode_theme` in `user_preferences`) and used the next time the user cooks. Post-Cook keeps the theme Cook Mode passed it
-- 🟢 3.4.7 — Step number is large (40–56pt) as visual anchor
-- Note: timer pill uses the flex-wrap segment approach, not inline View-in-Text
+- 🟡 3.4.6 — Cook Mode opens Ink dark by default and does **not** follow the system appearance. The Cook settings menu (top-right sliders button) switches light/dark and sets text size (M/L/XL = 28/34/40); both choices are saved (`cook_mode_theme` in `user_preferences`; text size in local storage) and used the next time the user cooks. Post-Cook keeps the theme Cook Mode passed it
+- 🟢 3.4.7 — The step position is shown as "Step {n} of {total}" in the top row plus the progress dots (the large 40–56pt step number was retired by the CookMode board)
+- 🟡 3.4.8 — Contrast: all text at least 4.5:1 in both themes; timer pill edges and the current dot at least 3:1. At the largest Dynamic Type, step text scrolls rather than clipping and the controls stay reachable
+- Note: timer pill and chips use the flex-wrap segment approach, not inline View-in-Text
 
 ### 3.5 Prep Mode (🟡)
 - Auto-generated checklist from the recipe
@@ -173,7 +182,8 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 - ~~🟢 3.11.2 — Disclosure line below the cards, with the wording in 4.6 (shown only when cards are)~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval
 
 ### 3.12 Cook Mode — Light (🟢)
-- Light variant passes contrast; reachable via the Cook Mode toggle (3.4.6), and remembered for the next cook
+- Same layout as 3.4, mirrored: Cream background; step text Ink; Exit, counter and settings icon Mute; recipe label, card labels, chip amounts and current dot Terracotta; done dots Ink 55%, upcoming Ink 20%; chips Oat fill with Ink names; Next and You'll need cards Oat fill with Mute text (5.52:1, replacing the old 2.78:1 preview); Previous border Ink 40% with an Ink chevron; Next stays Terracotta. Timer pills keep their light colors (idle and running Terracotta, completed Mute). Card labels in Terracotta are pending design review (Mute is the literal reading)
+- Light variant passes contrast; reachable via the Cook settings menu (3.4.6), and remembered for the next cook
 
 ---
 
