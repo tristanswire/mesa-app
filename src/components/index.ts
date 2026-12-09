@@ -78,3 +78,6 @@ export type { CheckboxProps, CheckTextProps } from './Checkbox';
 
 export { SegmentedControl } from './SegmentedControl';
 export type { SegmentedControlProps, SegmentOption } from './SegmentedControl';
+
+export { BottomSheet, SCRIM_COLOR, SHEET_DURATION_MS } from './BottomSheet';
+export type { BottomSheetProps } from './BottomSheet';

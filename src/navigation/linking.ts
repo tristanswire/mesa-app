@@ -12,6 +12,11 @@ export const linking: LinkingOptions<RootStackParamList> = {
   config: {
     screens: {
       Main: {
+        // A cold start from the share extension builds Main's stack from the
+        // link alone. Import is a transparent modal over the current screen,
+        // so put Tabs under it: something to show behind the sheet and to
+        // return to when it closes.
+        initialRouteName: 'Tabs',
         screens: {
           Import: {
             path: 'import',

@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { moveBucketImagesInBackground } from './src/data/imageMove';
+import { migrateLegacyPhotoPaths } from './src/data/recipeImage';
 import { sweepOrphanRecipePhotos } from './src/data/recipes';
 import { ensureGuestUser } from './src/data/user';
 import { useDatabaseMigrations } from './src/db/migrate';
@@ -45,14 +46,17 @@ function AppContent() {
     })();
   }, [migrationsReady]);
 
-  // Reclaim photos whose recipe is gone, then move any recipe pictures still
-  // in the old Storage bucket onto the phone (data/imageMove.ts). Fire-and-
-  // forget and once per launch — `userReady` only ever flips false → true —
-  // since nothing on screen waits on either. The move runs after the sweep so
-  // the sweep never sees a half-moved file.
+  // Launch housekeeping, in order: rewrite any legacy absolute photo paths to
+  // file names (once; data/recipeImage.ts), reclaim photos whose recipe is
+  // gone, then move any recipe pictures still in the old Storage bucket onto
+  // the phone (data/imageMove.ts). Fire-and-forget and once per launch —
+  // `userReady` only ever flips false → true — since nothing on screen waits
+  // on any of it (screens resolve legacy paths in the meantime). The move runs
+  // after the sweep so the sweep never sees a half-moved file.
   useEffect(() => {
     if (!userReady) return;
-    sweepOrphanRecipePhotos()
+    migrateLegacyPhotoPaths()
+      .then(() => sweepOrphanRecipePhotos())
       .catch((e) => console.error('[app] orphan photo sweep failed', e))
       .finally(() => moveBucketImagesInBackground());
   }, [userReady]);

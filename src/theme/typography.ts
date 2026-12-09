@@ -46,7 +46,17 @@ export type TypographyRole =
   | 'postHeadline'
   | 'postRecipeName'
   | 'notes'
-  | 'barTitle';
+  | 'barTitle'
+  | 'screenTitle'
+  | 'sheetTitle'
+  | 'listLabel'
+  | 'listTitle'
+  | 'emptyTitle'
+  | 'helper'
+  | 'pillLabel'
+  | 'linkButton'
+  | 'sheetBody'
+  | 'counter';
 
 /**
  * Font family strings match @expo-google-fonts/inter export names.
@@ -360,5 +370,91 @@ export const typography: Record<TypographyRole, TypographyStyle> = {
     fontWeight: '600',
     lineHeight: 20,
     color: 'ink',
+  },
+  // ── Getting recipes in (Recipes list, Import, BottomSheet) ───────────
+  /** "Recipes": 44/700, −0.045em. */
+  screenTitle: {
+    fontFamily: Inter.bold,
+    fontSize: 44,
+    fontWeight: '700',
+    lineHeight: 48,
+    letterSpacing: -1.98,
+    color: 'ink',
+  },
+  /** BottomSheet title, Import's "Reading the recipe." and "No recipe found.": 32/700, −0.045em. */
+  sheetTitle: {
+    fontFamily: Inter.bold,
+    fontSize: 32,
+    fontWeight: '700',
+    lineHeight: 36,
+    letterSpacing: -1.44,
+    color: 'ink',
+  },
+  /** "RECENTLY ADDED", "{n} RESULTS": 12/600 caps Mute. */
+  listLabel: {
+    fontFamily: Inter.semiBold,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    letterSpacing: 1.2,
+    color: 'mute',
+    textTransform: 'uppercase',
+  },
+  /** Recipe row and Import photo-row title: 18/600, −0.02em. */
+  listTitle: {
+    fontFamily: Inter.semiBold,
+    fontSize: 18,
+    fontWeight: '600',
+    lineHeight: 23,
+    letterSpacing: -0.36,
+    color: 'ink',
+  },
+  /** "No recipes yet.": 20/600. */
+  emptyTitle: {
+    fontFamily: Inter.semiBold,
+    fontSize: 20,
+    fontWeight: '600',
+    lineHeight: 26,
+    color: 'ink',
+  },
+  /** Import helper lines: 14 Mute, line-height 1.45. */
+  helper: {
+    fontFamily: Inter.regular,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 20,
+    color: 'mute',
+  },
+  /** Oat pill buttons ("Use a photo", "Type it in"): 15/600 Ink. */
+  pillLabel: {
+    fontFamily: Inter.semiBold,
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 20,
+    color: 'ink',
+  },
+  /** Underlined text button ("Cancel import"): 16/600 Ink. */
+  linkButton: {
+    fontFamily: Inter.semiBold,
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
+    color: 'ink',
+  },
+  /** Sheet body copy (Import error): 15 Mute, line-height 1.45. */
+  sheetBody: {
+    fontFamily: Inter.regular,
+    fontSize: 15,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: 'mute',
+  },
+  /** Small Mute counter (Type mode near the character limit): 12. */
+  counter: {
+    fontFamily: Inter.regular,
+    fontSize: 12,
+    fontWeight: '400',
+    lineHeight: 16,
+    color: 'mute',
   },
 } as const;

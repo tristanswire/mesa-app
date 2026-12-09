@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { isLocalPhoto, PHOTO_DIR_NAME, resolveStoredImage, toStoredImage } from './photoPath';
 
 /**
  * Every recipe picture Mesa keeps lives here: photos the user adds, pictures
@@ -6,7 +7,6 @@ import { Directory, File, Paths } from 'expo-file-system';
  * document directory (not cache) so iOS can't reclaim them under storage
  * pressure: none of them can be downloaded again.
  */
-const PHOTO_DIR_NAME = 'recipe-photos';
 
 function photoDir(): Directory {
   const dir = new Directory(Paths.document, PHOTO_DIR_NAME);
@@ -15,19 +15,25 @@ function photoDir(): Directory {
 }
 
 /**
- * True for URIs this module owns. A recipe imported before pictures moved to
- * the phone may still hold a remote https URL until data/imageMove.ts runs;
- * this keeps cleanup from trying to unlink something it didn't create.
+ * True for pictures this module owns: a stored "recipe-photos/{file}" name, a
+ * legacy absolute path, or a file:// URI inside the directory. A recipe
+ * imported before pictures moved to the phone may still hold a remote https
+ * URL until data/imageMove.ts runs; this keeps cleanup from trying to unlink
+ * something it didn't create.
  */
-export function isLocalRecipePhoto(uri: string | null | undefined): boolean {
-  return typeof uri === 'string' && uri.includes(`/${PHOTO_DIR_NAME}/`) && uri.startsWith('file://');
+export function isLocalRecipePhoto(value: string | null | undefined): boolean {
+  return isLocalPhoto(value);
 }
 
-/** Delete a local photo. Safe to call with a remote URL, null, or a missing file. */
-export function deleteRecipePhotoFile(uri: string | null | undefined): void {
-  if (!isLocalRecipePhoto(uri)) return;
+/**
+ * Delete a local photo, given its stored image_url value (or a file:// URI in
+ * the directory). Safe to call with a remote URL, null, or a missing file.
+ */
+export function deleteRecipePhotoFile(value: string | null | undefined): void {
+  const uri = resolveStoredImage(value, Paths.document.uri);
+  if (!uri || !isLocalPhoto(value)) return;
   try {
-    const file = new File(uri as string);
+    const file = new File(uri);
     if (file.exists) file.delete();
   } catch (e) {
     // A leaked file wastes a few hundred KB; failing the user's action over it
@@ -37,7 +43,8 @@ export function deleteRecipePhotoFile(uri: string | null | undefined): void {
 }
 
 /**
- * Move a processed JPEG into durable storage and return its `file://` URI.
+ * Move a processed JPEG into durable storage and return the value to store in
+ * image_url: "recipe-photos/{file}", never the absolute path (see photoPath.ts).
  *
  * The filename carries a timestamp rather than being just the recipe id:
  * React Native's Image component caches by URI, so overwriting the same path
@@ -60,7 +67,9 @@ export function saveRecipePhoto(
   // the recipe with no photo at all.
   deleteRecipePhotoFile(previousImageUrl);
 
-  return destination.uri;
+  const stored = toStoredImage(destination.uri);
+  if (!stored) throw new Error('[recipePhoto] saved photo is outside recipe-photos');
+  return stored;
 }
 
 /**

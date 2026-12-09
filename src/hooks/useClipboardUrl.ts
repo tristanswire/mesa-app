@@ -20,7 +20,7 @@ export function extractUrl(text: string): string | null {
  * Reading the clipboard (getStringAsync) makes iOS show "Mesa would like to
  * paste from…" every time the Import sheet opened. `hasUrlAsync` only asks
  * whether a URL is there, which iOS answers without a prompt. The link itself
- * is read by the system paste button in ClipboardBanner, which is also
+ * is read by the system paste button inside the Import sheet's link field, also
  * prompt-free because the user's tap is the permission.
  */
 export function useClipboardUrl() {

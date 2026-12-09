@@ -28,7 +28,10 @@ function extensionFor(mediaType: string | null | undefined): string {
   return (mediaType && EXTENSIONS[mediaType]) || 'jpg';
 }
 
-/** Re-encode a raw cached file into a recipe photo; always removes the raw file. */
+/**
+ * Re-encode a raw cached file into a recipe photo; always removes the raw
+ * file. Returns the stored form, "recipe-photos/{file}".
+ */
 async function keepAsRecipePhoto(recipeId: string, rawUri: string): Promise<string> {
   let processedUri: string | null = null;
   try {

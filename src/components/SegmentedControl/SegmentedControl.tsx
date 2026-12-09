@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { colors } from '../../theme';
@@ -8,14 +9,24 @@ export type SegmentOption<T> = {
   label: string;
   /** Read by VoiceOver in place of `label` ("4 servings" for "4"). */
   accessibilityLabel?: string;
+  /** An Ink (active) or Mute (inactive) icon before the label, 18. */
+  icon?: LucideIcon;
 };
 
 export interface SegmentedControlProps<T> {
   /** The caps label above the track ("SERVINGS"); also the radio group's name. */
   label: string;
+  /** Keep the label for VoiceOver only, with nothing drawn above the track. */
+  hideLabel?: boolean;
   options: SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
+  /**
+   * 'md' (default): 44 track, 36 segments, sized to their labels.
+   * 'lg': Import's method control, a full-width 48 track (radius 24) of equal
+   * 40-tall segments (radius 20).
+   */
+  size?: 'md' | 'lg';
 }
 
 /**
@@ -27,16 +38,24 @@ export interface SegmentedControlProps<T> {
  */
 export function SegmentedControl<T extends string | number>({
   label,
+  hideLabel = false,
   options,
   value,
   onChange,
+  size = 'md',
 }: SegmentedControlProps<T>) {
+  const large = size === 'lg';
   return (
     <View style={styles.group}>
-      <Text role="controlLabel">{label}</Text>
-      <View style={styles.track} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {!hideLabel && <Text role="controlLabel">{label}</Text>}
+      <View
+        style={[styles.track, large && styles.trackLarge]}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+      >
         {options.map((option) => {
           const active = option.value === value;
+          const Icon = option.icon;
           return (
             <Pressable
               key={String(option.value)}
@@ -46,9 +65,10 @@ export function SegmentedControl<T extends string | number>({
               accessibilityRole="radio"
               accessibilityState={{ checked: active }}
               accessibilityLabel={option.accessibilityLabel ?? option.label}
-              style={[styles.segment, active && styles.active]}
+              style={[styles.segment, large && styles.segmentLarge, active && styles.active]}
             >
-              <Text role={active ? 'segmentActive' : 'segment'} numberOfLines={1}>
+              {Icon && <Icon size={18} color={active ? colors.ink : colors.mute} strokeWidth={1.5} />}
+              <Text role={active ? 'segmentActive' : 'segment'} numberOfLines={1} maxFontSizeMultiplier={large ? 1.4 : undefined}>
                 {option.label}
               </Text>
             </Pressable>
@@ -72,13 +92,26 @@ const styles = StyleSheet.create({
     gap: 2,
     backgroundColor: colors.oat,
   },
+  trackLarge: {
+    alignSelf: 'stretch',
+    minHeight: 48,
+    borderRadius: 24,
+  },
   segment: {
     minHeight: 36,
     minWidth: 44,
     borderRadius: 18,
     paddingHorizontal: 14,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  segmentLarge: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 20,
+    paddingHorizontal: 8,
   },
   active: {
     backgroundColor: colors.white,

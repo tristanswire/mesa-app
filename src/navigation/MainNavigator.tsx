@@ -8,7 +8,6 @@ import {
   DisplayNameScreen,
   EditRecipeScreen,
   ImportScreen,
-  ManualImportScreen,
   PostCookScreen,
   PrepModeScreen,
   RecipeDetailScreen,
@@ -43,11 +42,12 @@ export function MainNavigator() {
       <Stack.Screen name="DefaultServingSize" component={DefaultServingSizeScreen} />
       <Stack.Screen name="DisplayName" component={DisplayNameScreen} />
 
-      {/* Modal — slides up from bottom, no tab bar */}
+      {/* Import: a transparent modal over the current screen. It draws its
+          own scrim, bottom sheet and loading card, and animates them itself. */}
       <Stack.Screen
         name="Import"
         component={ImportScreen}
-        options={{ presentation: 'modal' }}
+        options={{ presentation: 'transparentModal', animation: 'none', gestureEnabled: false }}
       />
       {/* Edit Recipe: a sheet, so Cancel / Save read as a form over the recipe */}
       <Stack.Screen
@@ -55,8 +55,6 @@ export function MainNavigator() {
         component={EditRecipeScreen}
         options={{ presentation: 'modal' }}
       />
-      {/* Pushed on top of the Import modal, so Back returns to the mode picker */}
-      <Stack.Screen name="ManualImport" component={ManualImportScreen} />
     </Stack.Navigator>
   );
 }

@@ -1,7 +1,12 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 
+/** The Import sheet's methods. */
+export type ImportMode = 'link' | 'photo' | 'type';
+
 export type RootStackParamList = {
-  Main: undefined;
+  // Nested params so the linking config can type Main's own routes
+  // (initialRouteName for the share-extension link).
+  Main: NavigatorScreenParams<MainStackParamList> | undefined;
   Onboarding: undefined;
 };
 
@@ -19,11 +24,10 @@ export type MainStackParamList = {
   // `theme` is no longer read: Post-Cook is always Cream, whichever theme the
   // cook used. Kept so existing callers and restored stacks still type-check.
   PostCook: { recipeId: string; cookId: string; scale?: number; theme?: 'dark' | 'light' };
-  // `mode` presets the sheet from Home's first-run doors: `link` focuses the
-  // URL field, `photo` opens the camera once the sheet is up. Absent means the
-  // usual link-first sheet.
-  Import: { prefilledUrl?: string; mode?: 'link' | 'photo' } | undefined;
-  ManualImport: undefined;
+  // The Import sheet. `mode` picks its method (absent means Link); Home's
+  // "Paste a link" door passes `link`, which also focuses the field.
+  // `prefilledUrl` (share extension, onboarding demo) fills the link field.
+  Import: { prefilledUrl?: string; mode?: ImportMode } | undefined;
   Showcase: undefined;
   CookingFrequency: undefined;
   DietaryPreferences: undefined;

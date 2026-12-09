@@ -17,6 +17,7 @@ import {
   type SearchRank,
 } from './recipes';
 import { getCurrentUserId } from './user';
+import { imageForDisplay } from './recipeImage';
 import { selectHomeDoors, type HomeRecipe, type HomeSelection } from '../lib/homeDoors';
 import { reportHomeDataError, type HomeDataQuery } from '../monitoring/sentry';
 
@@ -42,13 +43,21 @@ export function useRecipesList() {
     })
     .from(recipes)
     .where(eq(recipes.userId, userId ?? NO_USER))
-    .orderBy(desc(recipes.updatedAt));
+    // Newest first: the Recipes list reads "Recently added". createdAt has
+    // one-second resolution; rowid breaks ties by insert order, as on Home.
+    .orderBy(desc(recipes.createdAt), desc(sql`rowid`));
 
   const { data } = useLiveQuery(query, [userId]);
 
-  // Normalised here, not at each consumer, so every card label agrees.
+  // Normalised here, not at each consumer, so every card label agrees. The
+  // stored picture (a file name or URL) becomes a URI an <Image> can load.
   const items = useMemo<RecipeListItem[]>(
-    () => (data ?? []).map((r) => ({ ...r, category: resolveCategory(r.category, r.tag) })),
+    () =>
+      (data ?? []).map((r) => ({
+        ...r,
+        category: resolveCategory(r.category, r.tag),
+        imageUrl: imageForDisplay(r.imageUrl),
+      })),
     [data],
   );
 

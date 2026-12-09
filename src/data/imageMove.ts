@@ -5,12 +5,13 @@ import { recipes } from '../db/schema';
 import { BUCKET_URL_LIKE, isBucketImageUrl } from '../lib/imageMove';
 import { deleteRecipePhotoFile } from '../lib/recipePhoto';
 import { saveRecipeImageFromUrl } from './recipeImages';
+import { imageForStorage } from './recipeImage';
 
 /**
  * One-time move of recipe pictures from the old Supabase Storage bucket onto
  * the phone. Link imports used to save a public bucket URL in
  * recipes.image_url; each such picture is downloaded once, re-encoded, saved
- * in Documents/recipe-photos/ and its row pointed at the local file.
+ * in Documents/recipe-photos/ and its row pointed at the file by name.
  *
  * - Background: started after launch work settles, never awaited by the UI.
  * - Idempotent: a row is only rewritten while it still holds the bucket URL,
@@ -77,7 +78,8 @@ async function moveOne(recipeId: string, bucketUrl: string): Promise<boolean> {
   const result = await saveRecipeImageFromUrl(recipeId, bucketUrl);
   if (result.status === 'retry') return false;
 
-  const imageUrl = result.status === 'saved' ? result.uri : null;
+  // A file name ("recipe-photos/{file}"), never an absolute path.
+  const imageUrl = result.status === 'saved' ? imageForStorage(result.uri) : null;
   // Only while the row still holds this exact URL: if the user replaced the
   // photo or deleted the recipe in the meantime, their change stands.
   // updatedAt is left alone so the move doesn't reorder the recipe list.

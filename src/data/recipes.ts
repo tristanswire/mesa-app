@@ -30,6 +30,7 @@ import {
   type StepTimer,
 } from '../db/typeguards';
 import { getCurrentUserId } from './user';
+import { imageForDisplay, imageForStorage } from './recipeImage';
 
 // Category vocabulary and the read-side resolution live in lib/categories so
 // they can be unit-tested without a database.
@@ -105,9 +106,13 @@ export async function listRecipes(): Promise<RecipeListItem[]> {
     })
     .from(recipes)
     .where(eq(recipes.userId, userId))
-    .orderBy(desc(recipes.updatedAt));
+    .orderBy(desc(recipes.createdAt), desc(sql`rowid`));
 
-  return rows.map((r) => ({ ...r, category: resolveCategory(r.category, r.tag) }));
+  return rows.map((r) => ({
+    ...r,
+    category: resolveCategory(r.category, r.tag),
+    imageUrl: imageForDisplay(r.imageUrl),
+  }));
 }
 
 export async function setRecipeCategory(
@@ -198,8 +203,9 @@ export async function updateRecipe(recipeId: string, edits: RecipeEdits): Promis
  *
  * `processedUri` must already be a downscaled JPEG in the cache directory (see
  * captureRecipePhotoFile). The file is moved into durable storage and the
- * previous local photo, if any, is deleted. Returns the new `file://` URI so
- * the caller can update its view without a re-fetch.
+ * previous local photo, if any, is deleted. Returns the new picture as a
+ * displayable `file://` URI so the caller can update its view without a
+ * re-fetch; the row stores the file name (see data/recipeImage.ts).
  */
 export async function setRecipePhoto(recipeId: string, processedUri: string): Promise<string> {
   const userId = await getCurrentUserId();
@@ -210,14 +216,14 @@ export async function setRecipePhoto(recipeId: string, processedUri: string): Pr
     .where(and(eq(recipes.id, recipeId), eq(recipes.userId, userId)));
   if (owned.length === 0) throw new Error('[recipes] cannot set photo on a recipe you do not own');
 
-  const uri = saveRecipePhoto(recipeId, processedUri, owned[0].imageUrl);
+  const stored = saveRecipePhoto(recipeId, processedUri, owned[0].imageUrl);
 
   await db
     .update(recipes)
-    .set({ imageUrl: uri, updatedAt: new Date().toISOString() })
+    .set({ imageUrl: imageForStorage(stored), updatedAt: new Date().toISOString() })
     .where(and(eq(recipes.id, recipeId), eq(recipes.userId, userId)));
 
-  return uri;
+  return imageForDisplay(stored) ?? stored;
 }
 
 // Hard-deletes a recipe and everything hanging off it. `PRAGMA foreign_keys =
@@ -313,7 +319,7 @@ export async function getRecipe(id: string): Promise<RecipeDetail | null> {
     category: resolveCategory(result.category, result.tag),
     tags: result.recipeTags.map((t) => t.tag),
     tintKey: result.tintKey as 'terracotta' | 'olive' | null,
-    imageUrl: result.imageUrl,
+    imageUrl: imageForDisplay(result.imageUrl),
     sourceUrl: result.sourceUrl,
     ingredients: result.ingredients.map((ing) => ({
       id: ing.id,

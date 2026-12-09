@@ -174,7 +174,7 @@ function HomeView({ data }: { data: HomeData }) {
         subline: 'The one you know by heart',
         accessibilityLabel: 'Type it in, the recipe you know by heart',
         primary: false,
-        onPress: () => navigation.navigate('ManualImport'),
+        onPress: () => navigation.navigate('Import', { mode: 'type' }),
       },
     ];
   } else if (state === 'uncooked') {

@@ -9,14 +9,28 @@ import { serverErrorMessage } from '../lib/importErrors';
 import { sourceUrlKey } from '../lib/sourceUrl';
 import { isBucketImageUrl } from '../lib/imageMove';
 import { deleteRecipePhotoFile } from '../lib/recipePhoto';
+import { imageForStorage } from './recipeImage';
 import { markImageMovePending, moveBucketImagesInBackground } from './imageMove';
 import { saveRecipeImageFromBase64 } from './recipeImages';
-import { normalizeCategory } from './recipes';
+import { deleteRecipe, normalizeCategory } from './recipes';
 import { getCurrentUserId } from './user';
+
+/**
+ * Why an import failed, so the error state can pick its words:
+ * - `no_recipe`: the service answered but found no recipe (a page with no
+ *   recipe, a page it couldn't fetch, an unreadable photo). For a link the
+ *   error state shows its own "No recipe found" copy.
+ * - `service`: rate limits, size limits, bad requests and network failures.
+ *   The message is shown as is.
+ * - `cancelled`: the caller aborted. Nothing to show.
+ */
+export type ImportFailureReason = 'no_recipe' | 'service' | 'cancelled';
 
 export type ImportResult =
   | { success: true; recipeId: string; alreadySaved?: boolean }
-  | { success: false; error: string };
+  | { success: false; error: string; reason: ImportFailureReason };
+
+const CANCELLED: ImportResult = { success: false, error: 'Import cancelled.', reason: 'cancelled' };
 
 /**
  * The three input modes the Edge Function accepts. Exactly one per request —
@@ -55,15 +69,24 @@ async function readServerErrorMessage(error: FunctionsHttpError): Promise<string
  * page. Those recipes come back with no picture, which the recipe card and
  * detail views render via the existing tinted placeholder.
  */
-async function runImport(payload: ImportPayload, sourceUrl: string | null): Promise<ImportResult> {
+async function runImport(
+  payload: ImportPayload,
+  sourceUrl: string | null,
+  signal?: AbortSignal,
+): Promise<ImportResult> {
   try {
+    if (signal?.aborted) return CANCELLED;
     // The guest user id doubles as the device id the Edge Function rate-limits
     // on; requests without it are rejected with a 400.
     const deviceId = await getCurrentUserId();
     const { data, error } = await supabase.functions.invoke<ImportResponse>('import-recipe', {
       body: payload,
       headers: { 'x-mesa-device': deviceId },
+      signal,
     });
+
+    // Cancel import: whatever came back, nothing is saved.
+    if (signal?.aborted) return CANCELLED;
 
     if (error) {
       console.error('[import] function invoke error', error);
@@ -74,30 +97,45 @@ async function runImport(payload: ImportPayload, sourceUrl: string | null): Prom
         return {
           success: false,
           error: "Mesa's recipe service is temporarily unavailable. Please try again in a few minutes.",
+          reason: 'service',
         };
       }
       // The server answers rate limits, oversize requests and bad input with
       // a message written for the user. Show it instead of the generic line.
       if (error instanceof FunctionsHttpError) {
         const message = await readServerErrorMessage(error);
-        if (message) return { success: false, error: message };
+        if (message) return { success: false, error: message, reason: 'service' };
       }
       return {
         success: false,
         error: 'Could not reach the recipe import service. Please try again.',
+        reason: 'service',
       };
     }
 
     if (!data || !data.success) {
-      return { success: false, error: data?.error ?? 'Could not parse the recipe.' };
+      return {
+        success: false,
+        error: data?.error ?? 'Could not parse the recipe.',
+        reason: 'no_recipe',
+      };
     }
 
     const recipeId = await saveRecipeToLocalDB(data.recipe, sourceUrl);
     await attachRecipeImage(recipeId, data.recipe);
+    // Cancelled while saving: the user was told it was cancelled, so don't
+    // leave the recipe behind (a retry would make a duplicate).
+    if (signal?.aborted) {
+      await deleteRecipe(recipeId).catch((e) =>
+        console.error('[import] could not remove a cancelled import', e instanceof Error ? e.name : typeof e),
+      );
+      return CANCELLED;
+    }
     return { success: true, recipeId };
   } catch (e) {
+    if (signal?.aborted) return CANCELLED;
     console.error('[import] unexpected error', e);
-    return { success: false, error: 'Something went wrong.' };
+    return { success: false, error: 'Something went wrong.', reason: 'service' };
   }
 }
 
@@ -118,12 +156,13 @@ async function findImportedRecipe(url: string): Promise<string | null> {
   return rows.find((r) => sourceUrlKey(r.sourceUrl) === key)?.id ?? null;
 }
 
-export async function importRecipeFromUrl(url: string): Promise<ImportResult> {
+export async function importRecipeFromUrl(url: string, signal?: AbortSignal): Promise<ImportResult> {
   // Importing a page twice made two identical cards. Open the saved one
   // instead (and skip the parse request entirely).
   const existing = await findImportedRecipe(url).catch(() => null);
+  if (signal?.aborted) return CANCELLED;
   if (existing) return { success: true, recipeId: existing, alreadySaved: true };
-  return runImport({ url }, url);
+  return runImport({ url }, url, signal);
 }
 
 /**
@@ -131,13 +170,13 @@ export async function importRecipeFromUrl(url: string): Promise<ImportResult> {
  * `processRecipePhoto` in src/lib/photoImport.ts. The server rejects HEIC, so
  * transcoding is the client's job and is not optional on iOS.
  */
-export function importRecipeFromPhoto(imageBase64: string): Promise<ImportResult> {
-  return runImport({ imageBase64, mediaType: 'image/jpeg' }, null);
+export function importRecipeFromPhoto(imageBase64: string, signal?: AbortSignal): Promise<ImportResult> {
+  return runImport({ imageBase64, mediaType: 'image/jpeg' }, null, signal);
 }
 
-/** Manual / pasted-text import. */
-export function importRecipeFromText(text: string): Promise<ImportResult> {
-  return runImport({ text }, null);
+/** Pasted or typed text (the Import sheet's Type mode). */
+export function importRecipeFromText(text: string, signal?: AbortSignal): Promise<ImportResult> {
+  return runImport({ text }, null, signal);
 }
 
 async function saveRecipeToLocalDB(
@@ -244,9 +283,11 @@ async function attachRecipeImage(recipeId: string, parsed: ParsedRecipe): Promis
   try {
     let imageUrl: string | null = null;
     if (parsed.imageBase64) {
-      imageUrl = await saveRecipeImageFromBase64(recipeId, parsed.imageBase64, parsed.imageMediaType);
+      imageUrl = imageForStorage(
+        await saveRecipeImageFromBase64(recipeId, parsed.imageBase64, parsed.imageMediaType),
+      );
     } else if (parsed.imageUrl) {
-      imageUrl = parsed.imageUrl;
+      imageUrl = imageForStorage(parsed.imageUrl);
     }
     if (!imageUrl) return;
 
