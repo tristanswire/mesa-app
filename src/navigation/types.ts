@@ -16,8 +16,8 @@ export type MainStackParamList = {
   // leaving the recipe drops it. Absent means 1x.
   PrepMode: { recipeId: string; scale?: number };
   CookMode: { recipeId: string; stepIndex?: number; scale?: number };
-  // `theme` carries Cook Mode's light/dark choice so finishing a dark cook
-  // doesn't flash to a light Post-Cook. Absent means follow the system.
+  // `theme` is no longer read: Post-Cook is always Cream, whichever theme the
+  // cook used. Kept so existing callers and restored stacks still type-check.
   PostCook: { recipeId: string; cookId: string; scale?: number; theme?: 'dark' | 'light' };
   // `mode` presets the sheet from Home's first-run doors: `link` focuses the
   // URL field, `photo` opens the camera once the sheet is up. Absent means the

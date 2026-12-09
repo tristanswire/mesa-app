@@ -22,6 +22,11 @@ export interface TextProps {
   // below the chosen size). Undefined = RN default (scales).
   allowFontScaling?: boolean;
   onTextLayout?: RNTextProps['onTextLayout'];
+  // e.g. 'header' for a screen's headline, so VoiceOver's rotor finds it.
+  accessibilityRole?: RNTextProps['accessibilityRole'];
+  // Shrinks a one-line text to fit its width (Post-Cook's "Nice work." on a
+  // narrow or zoomed screen). With numberOfLines={1} only.
+  adjustsFontSizeToFit?: boolean;
   children: React.ReactNode;
 }
 
@@ -34,6 +39,8 @@ export function Text({
   maxFontSizeMultiplier,
   allowFontScaling,
   onTextLayout,
+  accessibilityRole,
+  adjustsFontSizeToFit,
   children,
 }: TextProps) {
   const spec = typography[role];
@@ -45,6 +52,8 @@ export function Text({
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       allowFontScaling={allowFontScaling}
       onTextLayout={onTextLayout}
+      accessibilityRole={accessibilityRole}
+      adjustsFontSizeToFit={adjustsFontSizeToFit}
       style={[
         {
           fontFamily: spec.fontFamily,

@@ -26,7 +26,27 @@ export type TypographyRole =
   | 'cookRecipeLabel'
   | 'cookCardBody'
   | 'cookButton'
-  | 'cookTextSizeButton';
+  | 'cookTextSizeButton'
+  | 'flowLabel'
+  | 'detailTitle'
+  | 'detailMeta'
+  | 'controlLabel'
+  | 'segment'
+  | 'segmentActive'
+  | 'sectionTitle'
+  | 'countLabel'
+  | 'ingredientName'
+  | 'ingredientAmount'
+  | 'prepHeadline'
+  | 'statusLine'
+  | 'prepTask'
+  | 'prepTaskAmount'
+  | 'badge'
+  | 'actionButton'
+  | 'postHeadline'
+  | 'postRecipeName'
+  | 'notes'
+  | 'barTitle';
 
 /**
  * Font family strings match @expo-google-fonts/inter export names.
@@ -171,5 +191,174 @@ export const typography: Record<TypographyRole, TypographyStyle> = {
     fontWeight: '700',
     lineHeight: 18,
     color: 'cream',
+  },
+  // ── Cooking flow (Recipe Detail, Prep Mode, Post-Cook) ──────────────
+  /** Caps label above a title: meal type, recipe name, "COOKED TONIGHT". 12/600, 0.16em. */
+  flowLabel: {
+    fontFamily: Inter.semiBold,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    letterSpacing: 1.92,
+    color: 'terracotta',
+    textTransform: 'uppercase',
+  },
+  /** Recipe Detail title: 36/700, −0.045em, line-height 1.02. */
+  detailTitle: {
+    fontFamily: Inter.bold,
+    fontSize: 36,
+    fontWeight: '700',
+    lineHeight: 37,
+    letterSpacing: -1.62,
+    color: 'ink',
+  },
+  /** Recipe Detail meta row: 15/500. */
+  detailMeta: {
+    fontFamily: Inter.medium,
+    fontSize: 15,
+    fontWeight: '500',
+    lineHeight: 20,
+    color: 'ink',
+  },
+  /** "SERVINGS", "UNITS": 11/600 caps. */
+  controlLabel: {
+    fontFamily: Inter.semiBold,
+    fontSize: 11,
+    fontWeight: '600',
+    lineHeight: 14,
+    letterSpacing: 0.88,
+    color: 'mute',
+    textTransform: 'uppercase',
+  },
+  /** Segmented control, inactive segment: 15/500 Mute. */
+  segment: {
+    fontFamily: Inter.medium,
+    fontSize: 15,
+    fontWeight: '500',
+    lineHeight: 20,
+    color: 'mute',
+  },
+  /** Segmented control, active segment: 15/600 Ink. */
+  segmentActive: {
+    fontFamily: Inter.semiBold,
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 20,
+    color: 'ink',
+  },
+  /** "Ingredients": 20/700, −0.03em. */
+  sectionTitle: {
+    fontFamily: Inter.bold,
+    fontSize: 20,
+    fontWeight: '700',
+    lineHeight: 26,
+    letterSpacing: -0.6,
+    color: 'ink',
+  },
+  /** "{checked} of {total}": 14 Mute. */
+  countLabel: {
+    fontFamily: Inter.regular,
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 18,
+    color: 'mute',
+  },
+  /** Ingredient row name: 16/400. */
+  ingredientName: {
+    fontFamily: Inter.regular,
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: 'ink',
+  },
+  /** Ingredient row amount, nested in ingredientName: 16/700. */
+  ingredientAmount: {
+    fontFamily: Inter.bold,
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 22,
+    color: 'ink',
+  },
+  /** "Prep first.": 44/700, −0.045em, line-height 1. */
+  prepHeadline: {
+    fontFamily: Inter.bold,
+    fontSize: 44,
+    fontWeight: '700',
+    lineHeight: 44,
+    letterSpacing: -1.98,
+    color: 'ink',
+  },
+  /** Prep status line and Post-Cook prompt: 15 Mute. */
+  statusLine: {
+    fontFamily: Inter.regular,
+    fontSize: 15,
+    fontWeight: '400',
+    lineHeight: 20,
+    color: 'mute',
+  },
+  /** Prep task: 17/500, line-height 1.35. */
+  prepTask: {
+    fontFamily: Inter.medium,
+    fontSize: 17,
+    fontWeight: '500',
+    lineHeight: 23,
+    color: 'ink',
+  },
+  /** Ingredient amount inside a prep task: 17/700. */
+  prepTaskAmount: {
+    fontFamily: Inter.bold,
+    fontSize: 17,
+    fontWeight: '700',
+    lineHeight: 23,
+    color: 'ink',
+  },
+  /** Prep wait badge: 13/600. */
+  badge: {
+    fontFamily: Inter.semiBold,
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 16,
+    color: 'ink',
+  },
+  /** BottomActionBar button label: 17/600 Cream. */
+  actionButton: {
+    fontFamily: Inter.semiBold,
+    fontSize: 17,
+    fontWeight: '600',
+    lineHeight: 22,
+    color: 'cream',
+  },
+  /** "Nice work.": 64/700, −0.05em. */
+  postHeadline: {
+    fontFamily: Inter.bold,
+    fontSize: 64,
+    fontWeight: '700',
+    lineHeight: 70,
+    letterSpacing: -3.2,
+    color: 'ink',
+  },
+  /** Recipe name under the Post-Cook headline: 17 Mute. */
+  postRecipeName: {
+    fontFamily: Inter.regular,
+    fontSize: 17,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: 'mute',
+  },
+  /** Post-Cook notes: 16 Ink, line-height 1.4. */
+  notes: {
+    fontFamily: Inter.regular,
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: 'ink',
+  },
+  /** Recipe Detail's compact bar title, once the photo has scrolled away: 16/600. */
+  barTitle: {
+    fontFamily: Inter.semiBold,
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 20,
+    color: 'ink',
   },
 } as const;

@@ -2,9 +2,20 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
-import { Camera, ChevronLeft, ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Camera,
+  Clock,
+  ExternalLink,
+  List,
+  MoreHorizontal,
+  Pencil,
+  Tag,
+  Trash2,
+  Users,
+  Utensils,
+} from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -23,9 +34,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionSheet, type ActionSheetItem } from '../../components/ActionSheet';
 import { AffiliateCard } from '../../components/AffiliateCard';
 import { AffiliateDisclosure } from '../../components/AffiliateDisclosure';
-import { Button } from '../../components/Button';
-import { RecipeImagePlaceholder } from '../../components/RecipeImagePlaceholder';
-import { SectionLabel } from '../../components/SectionLabel';
+import { BackButton } from '../../components/BackButton';
+import { BottomActionBar, BOTTOM_ACTION_BAR_HEIGHT } from '../../components/BottomActionBar';
+import { Checkbox, CheckText } from '../../components/Checkbox';
+import { SegmentedControl, type SegmentOption } from '../../components/SegmentedControl';
 import { Skeleton } from '../../components/Skeleton';
 import { Text } from '../../components/Text';
 import { CategoryPickerSheet } from '../../components/CategoryPickerSheet';
@@ -42,27 +54,25 @@ import {
   setRecipePhoto,
   type RecipeCategory,
 } from '../../data/recipes';
+import { useLiveReduceMotion } from '../../hooks/useLiveReduceMotion';
+import { useSavedChecks } from '../../hooks/useSavedChecks';
+import { countChecked, SCALE_LABELS, servingOptions, type ServingScale } from '../../lib/cookFlow';
 import { captureRecipePhotoFile, type PhotoSource } from '../../lib/photoImport';
 import { convertAmount, formatQuantity, scaleAmount } from '../../lib/units';
 import { AFFILIATES_ENABLED } from '../../lib/constants';
 import type { MainStackParamList } from '../../navigation/types';
-import { ServingScaleControl } from './ServingScaleControl';
-import { colors, radii, shadows, spacing } from '../../theme';
+import { buildPrepTasks } from '../PrepMode/prepTasks';
+import { colors, withAlpha } from '../../theme';
 
-/** Height of the pinned CTA bar above the home indicator (button 48 + padding). */
-const CTA_BAR_HEIGHT = 48 + spacing.md + spacing.sm;
+const PHOTO_HEIGHT = 320;
+/** The sheet starts this far above the photo's bottom edge. */
+const SHEET_OVERLAP = 30;
+/** Back and More sit this far below the safe area, 20 from each edge. */
+const BUTTONS_BELOW_INSET = 11;
+/** Compact bar shown once the photo has scrolled away (44pt buttons + padding). */
+const COMPACT_BAR_HEIGHT = 66;
 
-/** Compact top bar shown after the hero scrolls away (44pt buttons + padding). */
-const COMPACT_BAR_HEIGHT = 56;
-
-/**
- * "2 cups shredded carrots, halved". Built from parts so a missing amount
- * ("chili flakes") doesn't leave a leading space that indents the line.
- */
-function ingredientLine(amount: string, name: string, prep: string | null): string {
-  const base = [amount.trim(), name.trim()].filter(Boolean).join(' ');
-  return prep?.trim() ? `${base}, ${prep.trim()}` : base;
-}
+const SCALE_NAMES: Record<ServingScale, string> = { 0.5: 'Half', 1: 'Original', 1.5: 'One and a half times' };
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 type Route = RouteProp<MainStackParamList, 'RecipeDetail'>;
@@ -87,20 +97,21 @@ export function RecipeDetailScreen() {
     }, [reload]),
   );
 
-  // Once the hero has scrolled away the status bar sits over Cream, so it
-  // switches from light-on-photo to dark and gets an opaque strip behind it.
+  // Once the photo has scrolled away the status bar sits over Cream, so it
+  // switches from light-on-photo to dark, and a compact bar takes the photo's
+  // place under the floating buttons.
   const [pastHero, setPastHero] = useState(false);
-  const [heroHeight, setHeroHeight] = useState(0);
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
-    const next = heroHeight > 0 && y > heroHeight - insets.top - 8;
+    // The sheet's top edge has reached the bottom of the compact bar.
+    const next = y > PHOTO_HEIGHT - SHEET_OVERLAP - (insets.top + COMPACT_BAR_HEIGHT);
     if (next !== pastHero) setPastHero(next);
   };
   const [system, setSystem] = useState<MeasurementSystem>('imperial');
-  // Session-only serving multiplier. Lives in screen state and rides the
-  // navigation params into the cook flow — never written to the recipe. It
-  // resets when this screen unmounts, i.e. when the user leaves the recipe.
-  const [scale, setScale] = useState(1);
+  // Session-only serving multiplier (0.5, 1 or 1.5). Lives in screen state and
+  // rides the navigation params into the cook flow — never written to the
+  // recipe. It resets when this screen unmounts, i.e. when the user leaves.
+  const [scale, setScale] = useState<ServingScale>(1);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // Reset when the recipe id changes so a fresh load gets one fair shot at
@@ -109,8 +120,8 @@ export function RecipeDetailScreen() {
   useEffect(() => {
     setHeroImageFailed(false);
   }, [recipe?.id]);
-  // Mirrors the persisted recipe.category so the row updates instantly on save
-  // without round-tripping through useRecipeDetail's one-shot fetch.
+  // Mirrors the persisted recipe.category so the label updates instantly on
+  // save without round-tripping through useRecipeDetail's one-shot fetch.
   const [category, setCategory] = useState<RecipeCategory | null>(null);
 
   useEffect(() => {
@@ -125,6 +136,10 @@ export function RecipeDetailScreen() {
   useEffect(() => {
     if (recipe) setImageUrl(recipe.imageUrl);
   }, [recipe?.id, recipe?.imageUrl]);
+
+  // Ingredient checks, saved per recipe; cleared when a cook is finished.
+  const { checks, toggle, loaded: checksLoaded } = useSavedChecks('ingredients', recipe?.id);
+  const reduceMotion = useLiveReduceMotion();
 
   const handlePhotoPick = async (recipeId: string, source: PhotoSource) => {
     const captured = await captureRecipePhotoFile(source);
@@ -242,40 +257,24 @@ export function RecipeDetailScreen() {
     }
   }, [loading, error, recipe, navigation]);
 
+  const hasPrepTasks = useMemo(() => (recipe ? buildPrepTasks(recipe).length > 0 : false), [recipe]);
+
   if (loading || !recipe) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.cream }}>
-        {/* Hero image placeholder — full width, edge-to-edge */}
-        <Skeleton height={280} width="100%" borderRadius={0} />
-
-        {/* Header row placeholder — same shape as the real header */}
-        <View style={[styles.headerRow, styles.skeletonHeaderRow]}>
-          <View style={styles.headerSidePlaceholder} />
-          <Skeleton height={20} width={200} />
-          <View style={styles.headerSidePlaceholder} />
-        </View>
-
-        {/* Metadata */}
-        <View style={[styles.section, styles.skeletonMetadata]}>
-          <Skeleton height={14} width="60%" />
-        </View>
-
-        {/* CTA row + ingredients */}
-        <View style={[styles.section, styles.skeletonStack]}>
-          <View style={styles.skeletonCtaRow}>
-            <View style={styles.skeletonCta}>
-              <Skeleton height={48} borderRadius={radii.md} />
-            </View>
-            <View style={styles.skeletonCta}>
-              <Skeleton height={48} borderRadius={radii.md} />
-            </View>
-          </View>
-          <View style={{ height: spacing.lg }} />
-          <Skeleton height={11} width="35%" />
-          <View style={{ height: spacing.md }} />
+      <View style={styles.root}>
+        <Skeleton height={PHOTO_HEIGHT} width="100%" borderRadius={0} />
+        <View style={[styles.sheet, styles.skeletonSheet]}>
+          <Skeleton height={12} width={80} />
+          <View style={{ height: 12 }} />
+          <Skeleton height={34} width="85%" />
+          <View style={{ height: 16 }} />
+          <Skeleton height={16} width="60%" />
+          <View style={{ height: 22 }} />
+          <Skeleton height={44} width="70%" borderRadius={22} />
+          <View style={{ height: 26 }} />
           {[0, 1, 2, 3].map((i) => (
-            <View key={i} style={styles.skeletonIngredientRow}>
-              <Skeleton height={14} width="90%" />
+            <View key={i} style={styles.skeletonRow}>
+              <Skeleton height={16} width="85%" />
             </View>
           ))}
         </View>
@@ -284,12 +283,6 @@ export function RecipeDetailScreen() {
   }
 
   const showHeroPlaceholder = !imageUrl || heroImageFailed;
-  const baseServings = recipe.servings > 0 ? recipe.servings : 1;
-  const isScaled = scale !== 1;
-  const scaledServings = baseServings * scale;
-  const servingsLabel = `${formatQuantity(scaledServings)} serving${
-    Math.abs(scaledServings - 1) < 1e-9 ? '' : 's'
-  }${isScaled ? ` · scaled from ${recipe.servings}` : ''}`;
   // Scale before converting: scaleAmount emits fractions ("¾ cup") that
   // convertAmount reads back, so the two compose in this order only.
   const displayAmount = (amount: string) => convertAmount(scaleAmount(amount, scale), system);
@@ -297,8 +290,30 @@ export function RecipeDetailScreen() {
   // while affiliates are off, which hides the Tools section and its disclosure.
   const displayedTools = AFFILIATES_ENABLED ? recipe.tools.slice(0, 2) : [];
 
+  const duration = recipe.duration?.trim();
+  // "Other" isn't a meal type, so it gets no label, like a missing category.
+  const mealType = category && category !== 'other' ? category : null;
+  const ingredientIds = recipe.ingredients.map((i) => i.id);
+  const checkedCount = countChecked(checks, ingredientIds);
+
+  const servingSegments: SegmentOption<ServingScale>[] = servingOptions(recipe.servings).map((o) => {
+    if (o.servings === null) {
+      return { value: o.scale, label: SCALE_LABELS[o.scale], accessibilityLabel: SCALE_NAMES[o.scale] };
+    }
+    const count = formatQuantity(o.servings);
+    return {
+      value: o.scale,
+      label: count,
+      accessibilityLabel: `${count} serving${Math.abs(o.servings - 1) < 1e-9 ? '' : 's'}`,
+    };
+  });
+  const unitSegments: SegmentOption<MeasurementSystem>[] = [
+    { value: 'imperial', label: 'US', accessibilityLabel: 'US units' },
+    { value: 'metric', label: 'Metric', accessibilityLabel: 'Metric units' },
+  ];
+
   // "View Original" only exists for imported recipes — manual/photo ones have
-  // no sourceUrl to open.
+  // no sourceUrl to open. Category moved here from the old inline chip.
   const menuItems: ActionSheetItem[] = [
     {
       label: 'Edit Recipe',
@@ -315,6 +330,11 @@ export function RecipeDetailScreen() {
         ]
       : []),
     {
+      label: category ? 'Change Category' : 'Add Category',
+      icon: Tag,
+      onPress: () => setPickerOpen(true),
+    },
+    {
       label: 'Change Photo',
       icon: Camera,
       onPress: () => showPhotoOptions(recipe.id),
@@ -327,34 +347,32 @@ export function RecipeDetailScreen() {
     },
   ];
 
+  const startCooking = () => {
+    if (hasPrepTasks) navigation.navigate('PrepMode', { recipeId: recipe.id, scale });
+    else navigation.navigate('CookMode', { recipeId: recipe.id, scale });
+  };
+
   return (
-    <>
+    <View style={styles.root}>
       <StatusBar style={pastHero || showHeroPlaceholder ? 'dark' : 'light'} />
       <ScrollView
         style={styles.root}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          // Room for the pinned Start Prep / Start Cooking bar.
-          { paddingBottom: CTA_BAR_HEIGHT + insets.bottom + spacing.lg },
-        ]}
+        contentContainerStyle={{ paddingBottom: BOTTOM_ACTION_BAR_HEIGHT + 24 }}
         onScroll={handleScroll}
         scrollEventThrottle={32}
       >
-        {/* ── Hero image ──────────────────────────────────────────────── */}
-        <View
-          style={styles.hero}
-          onLayout={(e) => setHeroHeight(e.nativeEvent.layout.height)}
-        >
+        {/* ── Photo: full bleed from the top, 320 tall ───────────────────── */}
+        <View style={styles.photo}>
           {showHeroPlaceholder ? (
             <Pressable
               onPress={() => showPhotoOptions(recipe.id)}
               disabled={savingPhoto}
-              style={StyleSheet.absoluteFill}
+              style={[StyleSheet.absoluteFill, styles.placeholder]}
               accessibilityRole="button"
               accessibilityLabel="Add a photo for this recipe"
             >
-              <RecipeImagePlaceholder showAddPhoto />
+              <Utensils size={56} color={colors.ink} strokeWidth={1.5} />
             </Pressable>
           ) : (
             <>
@@ -363,213 +381,181 @@ export function RecipeDetailScreen() {
                 onError={() => setHeroImageFailed(true)}
                 style={StyleSheet.absoluteFill}
                 resizeMode="cover"
+                accessibilityIgnoresInvertColors
               />
-              {/* Scrim so the status bar and the floating buttons stay legible
-                  on a bright photo. */}
+              {/* Scrim so the status bar stays legible on a bright photo. */}
               <LinearGradient
-                colors={['rgba(31,28,25,0.45)', 'rgba(31,28,25,0)']}
-                style={[styles.heroScrim, { height: insets.top + 72 }]}
+                colors={[withAlpha(colors.ink, 0.45), withAlpha(colors.ink, 0)]}
+                style={[styles.scrim, { height: insets.top + 72 }]}
                 pointerEvents="none"
               />
             </>
           )}
 
           {savingPhoto && (
-            <View style={styles.heroSaving} pointerEvents="none">
+            <View style={styles.saving} pointerEvents="none">
               <ActivityIndicator color={colors.terracotta} />
             </View>
           )}
         </View>
 
-        {/* ── Title ───────────────────────────────────────────────────── */}
-        {/* Full title, wrapping. It was a one-line centered header that cut
-            "30 Minute Thai Red Curry Basil Beef Noodles" to "30 Minute Thai Red…". */}
-        <View style={styles.titleBlock}>
-          <Text role="headline" style={styles.title}>
+        {/* ── Sheet: starts 30 above the photo's edge, scrolls with it ───── */}
+        <View style={styles.sheet}>
+          {mealType ? <Text role="flowLabel">{RECIPE_CATEGORY_LABELS[mealType]}</Text> : null}
+          {/* Two lines max; capped at 2x so the largest Dynamic Type sizes
+              don't break single words across lines. */}
+          <Text
+            role="detailTitle"
+            numberOfLines={2}
+            maxFontSizeMultiplier={2}
+            accessibilityRole="header"
+            style={mealType ? styles.titleBelowLabel : undefined}
+          >
             {recipe.title}
           </Text>
-        </View>
 
-        {/* ── Metadata ───────────────────────────────────────────────── */}
-        <View style={styles.section}>
+          {/* Meta row: each item only when there's data for it. */}
           <View style={styles.metaRow}>
-            <Text role="caption" color="mute">
-              {recipe.duration} · {servingsLabel}
-            </Text>
-            <Pressable
-              onPress={() => setPickerOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                category
-                  ? `Category: ${RECIPE_CATEGORY_LABELS[category]}, tap to change`
-                  : 'Add category'
-              }
-              style={({ pressed }) => [styles.categoryChip, pressed && { opacity: 0.6 }]}
-              hitSlop={8}
-            >
-              <Text role="caption" color={category ? 'terracotta' : 'inkMuted'} style={styles.categoryLabel}>
-                {category ? RECIPE_CATEGORY_LABELS[category] : 'Add category'}
-              </Text>
-            </Pressable>
-          </View>
-          {recipe.tags.length > 0 && (
-            <>
-              <View style={{ height: spacing.sm }} />
-              <View style={styles.tagRow}>
-                {recipe.tags.map((tag) => (
-                  <View key={tag} style={styles.tagChip}>
-                    <Text role="caption" color="mute">{tag}</Text>
-                  </View>
-                ))}
+            {duration ? (
+              <View style={styles.metaItem}>
+                <Clock size={18} color={colors.ink} strokeWidth={1.5} />
+                <Text role="detailMeta">{duration}</Text>
               </View>
-            </>
-          )}
-          <View style={{ height: spacing.base }} />
-          <ServingScaleControl
-            baseServings={baseServings}
-            scale={scale}
-            onChange={setScale}
-          />
-        </View>
-
-        {/* ── Ingredients ────────────────────────────────────────────── */}
-        <View style={[styles.section, styles.ingredientsSection]}>
-          <View style={styles.ingredientsHeader}>
-            <SectionLabel>INGREDIENTS</SectionLabel>
-            <View style={styles.unitToggle}>
-              <Pressable
-                onPress={() => handleToggleSystem('imperial')}
-                accessibilityRole="button"
-                accessibilityLabel="Show ingredients in US units"
-                accessibilityState={{ selected: system === 'imperial' }}
-                hitSlop={8}
-              >
-                <Text
-                  role="caption"
-                  color={system === 'imperial' ? 'terracotta' : 'inkMuted'}
-                  style={system === 'imperial' ? styles.unitActive : undefined}
-                >
-                  US
+            ) : null}
+            {recipe.servings > 0 ? (
+              <View style={styles.metaItem}>
+                <Users size={18} color={colors.ink} strokeWidth={1.5} />
+                <Text role="detailMeta">
+                  {recipe.servings} serving{recipe.servings === 1 ? '' : 's'}
                 </Text>
-              </Pressable>
-              <Text role="caption" color="inkMuted">·</Text>
-              <Pressable
-                onPress={() => handleToggleSystem('metric')}
-                accessibilityRole="button"
-                accessibilityLabel="Show ingredients in metric units"
-                accessibilityState={{ selected: system === 'metric' }}
-                hitSlop={8}
-              >
-                <Text
-                  role="caption"
-                  color={system === 'metric' ? 'terracotta' : 'inkMuted'}
-                  style={system === 'metric' ? styles.unitActive : undefined}
-                >
-                  METRIC
+              </View>
+            ) : null}
+            {recipe.ingredients.length > 0 ? (
+              <View style={styles.metaItem}>
+                <List size={18} color={colors.ink} strokeWidth={1.5} />
+                <Text role="detailMeta">
+                  {recipe.ingredients.length} ingredient{recipe.ingredients.length === 1 ? '' : 's'}
                 </Text>
-              </Pressable>
-            </View>
+              </View>
+            ) : null}
           </View>
-          <View style={{ height: spacing.md }} />
 
-          {/* Every ingredient, always. A 4-item preview above a "Show all"
-              link hid most of the list on a screen that had room for it. */}
-          {recipe.ingredients.map((ing) => (
-            <View key={ing.id} style={styles.ingredientRow}>
-              <View style={styles.bullet} />
-              <Text role="body" style={styles.ingredientText}>
-                {ingredientLine(displayAmount(ing.amount), ing.name, ing.prep)}
-              </Text>
-            </View>
-          ))}
+          {/* ── Servings and units ───────────────────────────────────────── */}
+          <View style={styles.controls}>
+            <SegmentedControl label="SERVINGS" options={servingSegments} value={scale} onChange={setScale} />
+            <SegmentedControl label="UNITS" options={unitSegments} value={system} onChange={handleToggleSystem} />
+          </View>
 
-        </View>
+          {/* ── Ingredients ──────────────────────────────────────────────── */}
+          <View style={styles.ingredientsHeader}>
+            <Text role="sectionTitle" maxFontSizeMultiplier={2.8}>
+              Ingredients
+            </Text>
+            {/* Shown once the saved checks have loaded, so it never jumps
+                from "0 of N". */}
+            <Text role="countLabel" style={styles.count}>
+              {checksLoaded ? `${checkedCount} of ${recipe.ingredients.length}` : ' '}
+            </Text>
+          </View>
 
-        {/* ── Tools ──────────────────────────────────────────────────── */}
-        {displayedTools.length > 0 && (
-          <View style={[styles.section, styles.toolsSection]}>
-            <SectionLabel>TOOLS</SectionLabel>
-            <View style={{ height: spacing.md }} />
-            <View style={styles.toolsList}>
-              {displayedTools.map((tool) => (
-                <AffiliateCard
-                  key={tool.id}
-                  productName={tool.name}
-                  partner={tool.partner}
-                  toolId={tool.id}
-                  recipeId={recipe.id}
-                  affiliateUrl={tool.affiliateUrl}
-                  source="recipe_detail"
-                />
+          <View style={styles.ingredientList}>
+            {recipe.ingredients.map((ing) => {
+              const amount = displayAmount(ing.amount).trim();
+              const name = [ing.name.trim(), ing.prep?.trim()].filter(Boolean).join(', ');
+              const checked = !!checks[ing.id];
+              return (
+                <Pressable
+                  // Remounted once the saved checks load, so they appear
+                  // checked at once instead of animating in.
+                  key={`${ing.id}:${checksLoaded ? 1 : 0}`}
+                  onPress={() => toggle(ing.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                  accessibilityLabel={[amount, name].filter(Boolean).join(' ')}
+                  style={styles.ingredientRow}
+                >
+                  <Checkbox checked={checked} size={24} reduceMotion={reduceMotion} />
+                  <CheckText checked={checked} reduceMotion={reduceMotion} role="ingredientName">
+                    {amount ? (
+                      <Text role="ingredientAmount" color={checked ? 'mute' : 'ink'}>
+                        {amount}{' '}
+                      </Text>
+                    ) : null}
+                    {name}
+                  </CheckText>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* ── Tags (kept from the old metadata block) ──────────────────── */}
+          {recipe.tags.length > 0 && (
+            <View style={styles.tagRow}>
+              {recipe.tags.map((tag) => (
+                <View key={tag} style={styles.tagChip}>
+                  <Text role="countLabel">{tag}</Text>
+                </View>
               ))}
             </View>
-            <View style={styles.disclosure}>
-              <AffiliateDisclosure />
-            </View>
-          </View>
-        )}
+          )}
 
+          {/* ── Tools (affiliate; off while AFFILIATES_ENABLED is false) ─── */}
+          {displayedTools.length > 0 && (
+            <View style={styles.toolsSection}>
+              <Text role="sectionTitle">Tools</Text>
+              <View style={styles.toolsList}>
+                {displayedTools.map((tool) => (
+                  <AffiliateCard
+                    key={tool.id}
+                    productName={tool.name}
+                    partner={tool.partner}
+                    toolId={tool.id}
+                    recipeId={recipe.id}
+                    affiliateUrl={tool.affiliateUrl}
+                    source="recipe_detail"
+                  />
+                ))}
+              </View>
+              <View style={styles.disclosure}>
+                <AffiliateDisclosure />
+              </View>
+            </View>
+          )}
+        </View>
       </ScrollView>
 
-      {/* Once the photo has scrolled off, a compact bar takes its place: an
-          opaque strip under the status bar and the floating buttons, with the
-          title, so content never slides under the clock or the buttons. */}
+      {/* Once the photo has scrolled off, a compact Cream bar sits under the
+          status bar and the floating buttons, with the title, so content
+          never slides under the clock or the buttons. */}
       {pastHero && (
         <View
           pointerEvents="none"
           style={[styles.compactBar, { height: insets.top + COMPACT_BAR_HEIGHT, paddingTop: insets.top }]}
         >
-          <Text role="body" numberOfLines={1} style={styles.compactTitle}>
+          <Text role="barTitle" numberOfLines={1} align="center">
             {recipe.title}
           </Text>
         </View>
       )}
-      {showHeroPlaceholder && !pastHero && (
-        <View pointerEvents="none" style={[styles.statusBackdrop, { height: insets.top }]} />
-      )}
 
-      {/* Floating nav buttons: fixed over the hero so back and options stay
-          reachable at any scroll position. */}
-      <View style={[styles.floatingNav, { top: insets.top + spacing.xs }]} pointerEvents="box-none">
-        <Pressable
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          hitSlop={4}
-          style={({ pressed }) => [styles.floatingButton, pressed && { opacity: 0.7 }]}
-        >
-          <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
-        </Pressable>
+      {/* Back and More: fixed over the photo, so they stay reachable at any
+          scroll position. */}
+      <View
+        style={[styles.floatingNav, { top: insets.top + BUTTONS_BELOW_INSET }]}
+        pointerEvents="box-none"
+      >
+        <BackButton tone="cream" onPress={() => navigation.goBack()} />
         <Pressable
           onPress={() => setMenuOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel="Recipe options"
-          hitSlop={4}
-          style={({ pressed }) => [styles.floatingButton, pressed && { opacity: 0.7 }]}
+          accessibilityLabel="More"
+          style={({ pressed }) => [styles.moreButton, pressed && styles.pressed]}
         >
-          <MoreHorizontal size={22} color={colors.ink} strokeWidth={2} />
+          <MoreHorizontal size={22} color={colors.ink} strokeWidth={1.5} />
         </Pressable>
       </View>
 
-      {/* ── Pinned CTAs ──────────────────────────────────────────────── */}
-      {/* Pinned so starting to cook is one tap from anywhere in a long
-          ingredient list, not a scroll back to the top. */}
-      <View style={[styles.ctaBar, { paddingBottom: insets.bottom + spacing.sm }]}>
-        <View style={styles.ctaItem}>
-          <Button
-            variant="secondary"
-            label="Start Prep"
-            onPress={() => navigation.navigate('PrepMode', { recipeId: recipe.id, scale })}
-          />
-        </View>
-        <View style={styles.ctaItem}>
-          <Button
-            variant="primary"
-            label="Start Cooking →"
-            onPress={() => navigation.navigate('CookMode', { recipeId: recipe.id, scale })}
-          />
-        </View>
-      </View>
+      <BottomActionBar label="Start cooking" topRule onPress={startCooking} />
 
       <ActionSheet
         visible={menuOpen}
@@ -584,42 +570,56 @@ export function RecipeDetailScreen() {
         onSelect={handleCategoryChange}
         onClose={() => setPickerOpen(false)}
       />
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  heroSaving: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(247, 242, 234, 0.6)',
-  },
   root: {
     flex: 1,
     backgroundColor: colors.cream,
   },
-  scrollContent: {
-    paddingBottom: spacing.xxl,
-  },
-  // ── Hero ────────────────────────────────────────────────────────────
-  hero: {
+  // ── Photo ───────────────────────────────────────────────────────────
+  photo: {
     width: '100%',
-    aspectRatio: 4 / 3,
+    height: PHOTO_HEIGHT,
     backgroundColor: colors.oat,
   },
-  heroScrim: {
+  placeholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.oat,
+  },
+  scrim: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
   },
-  statusBackdrop: {
+  saving: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: withAlpha(colors.cream, 0.6),
+  },
+  // ── Floating buttons and compact bar ────────────────────────────────
+  floatingNav: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
+    left: 20,
+    right: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  moreButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: {
+    opacity: 0.7,
   },
   compactBar: {
     position: 'absolute',
@@ -627,187 +627,94 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     backgroundColor: colors.cream,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(31, 28, 25, 0.12)',
+    borderBottomWidth: 1,
+    borderBottomColor: withAlpha(colors.ink, 0.1),
     justifyContent: 'center',
-    paddingHorizontal: 72,
+    paddingHorizontal: 76,
   },
-  compactTitle: {
-    fontFamily: 'Inter_600SemiBold',
-    fontWeight: '600',
-    textAlign: 'center',
+  // ── Sheet ───────────────────────────────────────────────────────────
+  sheet: {
+    marginTop: -SHEET_OVERLAP,
+    backgroundColor: colors.cream,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingTop: 28,
+    paddingHorizontal: 24,
   },
-  floatingNav: {
-    position: 'absolute',
-    left: spacing.base,
-    right: spacing.base,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  floatingButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(247, 242, 234, 0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.card,
-  },
-  titleBlock: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-  },
-  title: {
-    fontFamily: 'Inter_700Bold',
-    fontWeight: '700',
-    fontSize: 26,
-    lineHeight: 32,
-    letterSpacing: -0.4,
+  titleBelowLabel: {
+    marginTop: 8,
   },
   metaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     flexWrap: 'wrap',
-    columnGap: spacing.sm,
-    rowGap: spacing.xs,
+    columnGap: 18,
+    rowGap: 8,
+    marginTop: 16,
   },
-  categoryChip: {
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(138, 58, 30, 0.35)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  categoryLabel: {
-    fontFamily: 'Inter_600SemiBold',
-    fontWeight: '600',
-  },
-  ctaBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    backgroundColor: colors.cream,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(31, 28, 25, 0.12)',
-  },
-  // ── Header row (sits on Cream below the image) ──────────────────────
-  headerRow: {
+  metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.md,
+    gap: 6,
   },
-  headerTitle: {
-    flex: 1,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  // ── Body sections ───────────────────────────────────────────────────
-  section: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-  },
-  ctaRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.base,
-  },
-  ctaItem: {
-    flex: 1,
-  },
-  // Auto-generated tags: descriptive, not interactive. Recipes search matches
-  // them, so typing a tag word there finds every recipe that carries it.
-  tagRow: {
+  controls: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs,
+    gap: 16,
+    marginTop: 22,
   },
-  tagChip: {
-    backgroundColor: colors.oat,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-  },
-  categoryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    alignSelf: 'flex-start',
-  },
-  ingredientsSection: {
-    paddingTop: spacing.xl,
-  },
+  // Wraps at large Dynamic Type, so the count drops under the title instead
+  // of being pushed off the screen.
   ingredientsHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
+    columnGap: 12,
+    rowGap: 4,
+    marginTop: 26,
   },
-  unitToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
+  count: {
+    marginLeft: 'auto',
   },
-  unitActive: {
-    fontWeight: '700',
-  },
-  toolsSection: {
-    paddingTop: spacing.xl,
-  },
-  toolsList: {
-    gap: spacing.md,
-  },
-  disclosure: {
-    marginTop: spacing.md,
-    marginBottom: spacing.lg,
+  ingredientList: {
+    marginTop: 10,
   },
   ingredientRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: spacing.sm,
+    gap: 12,
+    minHeight: 48,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: withAlpha(colors.ink, 0.12),
   },
-  // A drawn dot centred on the first line (body lineHeight 26), not a "·"
-  // glyph, which sat high and small.
-  bullet: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: colors.clay,
-    marginTop: 11,
-    marginRight: spacing.md,
-  },
-  ingredientText: {
-    flex: 1,
-  },
-  // ── Skeleton placeholders ───────────────────────────────────────────
-  skeletonHeaderRow: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.md,
-  },
-  headerSidePlaceholder: {
-    width: 40,
-    height: 40,
-  },
-  skeletonMetadata: {
-    paddingTop: spacing.md,
-  },
-  skeletonStack: {
-    paddingTop: spacing.lg,
-  },
-  skeletonCtaRow: {
+  tagRow: {
     flexDirection: 'row',
-    gap: spacing.md,
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 24,
   },
-  skeletonCta: {
+  tagChip: {
+    backgroundColor: colors.oat,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  toolsSection: {
+    marginTop: 32,
+  },
+  toolsList: {
+    gap: 12,
+    marginTop: 12,
+  },
+  disclosure: {
+    marginTop: 12,
+  },
+  // ── Skeleton ────────────────────────────────────────────────────────
+  skeletonSheet: {
     flex: 1,
   },
-  skeletonIngredientRow: {
-    marginBottom: spacing.sm,
+  skeletonRow: {
+    paddingVertical: 16,
   },
 });

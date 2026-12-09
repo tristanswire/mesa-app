@@ -23,6 +23,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../../components/Text';
 import { CookStepPane } from './CookStepPane';
+import { clearRecipeChecks } from '../../data/checks';
 import { completeCook } from '../../data/cooks';
 import { useRecipeDetail } from '../../data/hooks';
 import { getUserPreferences, type MeasurementSystem } from '../../data/preferences';
@@ -397,6 +398,9 @@ export function CookModeView({
     if (isLastStep && !startedOnLast) return;
     void Haptics.impactAsync(ImpactFeedbackStyle.Medium);
     if (isLastStep) {
+      // The cook is finished: clear this recipe's saved ingredient and prep
+      // checks, on both paths below. Exit (goBack) keeps them.
+      void clearRecipeChecks(recipe.id);
       // Honor the "Show rating prompt after cooking" preference. When OFF,
       // skip PostCook entirely — still mark the cook complete so Profile stats
       // and the "previously rated" check stay accurate.
@@ -408,10 +412,8 @@ export function CookModeView({
         console.error('[cookmode] failed to read prefs, defaulting to show prompt', e);
       }
       if (showPrompt) {
-        // push, not replace: Cook Mode stays mounted under PostCook so its back
-        // chevron / swipe-back returns here at the last step with timers, text
-        // size, theme, and scale intact. Finishing PostCook resets to Home.
-        // Post-Cook is Cream whichever theme the cook used.
+        // Post-Cook has no way back into Cook Mode (the cook is finished) and
+        // "Done" resets to Home. It is Cream whichever theme the cook used.
         navigation.push('PostCook', { recipeId: recipe.id, cookId, scale, theme: 'light' });
       } else {
         try {

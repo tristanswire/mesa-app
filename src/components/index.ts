@@ -66,3 +66,15 @@ export type { CategoryPickerSheetProps } from './CategoryPickerSheet';
 
 export { ActionSheet } from './ActionSheet';
 export type { ActionSheetItem, ActionSheetProps } from './ActionSheet';
+
+export { BottomActionBar, BOTTOM_ACTION_BAR_HEIGHT } from './BottomActionBar';
+export type { BottomActionBarProps } from './BottomActionBar';
+
+export { BackButton } from './BackButton';
+export type { BackButtonProps } from './BackButton';
+
+export { Checkbox, CheckText } from './Checkbox';
+export type { CheckboxProps, CheckTextProps } from './Checkbox';
+
+export { SegmentedControl } from './SegmentedControl';
+export type { SegmentedControlProps, SegmentOption } from './SegmentedControl';

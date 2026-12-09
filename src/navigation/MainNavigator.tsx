@@ -30,7 +30,8 @@ export function MainNavigator() {
       <Stack.Screen name="RecipeDetail" component={RecipeDetailScreen} />
       <Stack.Screen name="PrepMode" component={PrepModeScreen} />
       <Stack.Screen name="CookMode" component={CookModeScreen} />
-      <Stack.Screen name="PostCook" component={PostCookScreen} />
+      {/* The cook is finished: no swipe back into Cook Mode. "Done" resets to Home. */}
+      <Stack.Screen name="PostCook" component={PostCookScreen} options={{ gestureEnabled: false }} />
       {/* Dev-only component gallery: not registered at all in release builds,
           so there is no route to reach it by (MESA-002). */}
       {__DEV__ && <Stack.Screen name="Showcase" component={ShowcaseScreen} />}

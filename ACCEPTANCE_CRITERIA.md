@@ -22,7 +22,7 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 ### 0.1 In scope (V1)
 - 🟢 Guest-only — no account required to use the app
 - 🟢 Local-first: Expo SQLite + Drizzle ORM is the source of truth. Recipes live only on the phone, so Profile offers a Markdown export (3.6.5)
-- 🟢 Affiliate-only monetization (Amazon, tag `cookwithmesa-20`), surfaced ONLY in Recipe Detail (Tools), Prep Mode and Post-Cook. **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval: V1 launches with no affiliate surface
+- 🟢 Affiliate-only monetization (Amazon, tag `cookwithmesa-20`), surfaced ONLY in Recipe Detail (Tools) and Post-Cook (Prep Mode has no tools section since Round A). **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval: V1 launches with no affiliate surface
 - 🟢 The 12 canonical screens (see §3)
 
 ### 0.2 Explicitly OUT of scope — flag as OUT-OF-SCOPE-LEAK if present and wired
@@ -63,7 +63,7 @@ These define the edges of V1. Half of "what's needed" is confirming nothing out-
 | Clay | `#C98F63` | Decorative on light surfaces — never text/functional icons on Cream. On plain Ink it may carry labels (6.13:1); in Cook Mode also the labels on 8% Cream cards (4.94:1), ingredient amounts on 10% Cream chips (4.65:1), and the running-timer fill under Ink text (6.13:1). Not as text on 12%+ Cream tints (fails AA) |
 | Terracotta | `#8A3A1E` | CTAs / logo (AA-compliant). Never text on Ink (2.18:1) |
 | Mute | `#5E544B` | Secondary text, icons and section labels on light surfaces (replaces Olive Dark) |
-| Ink | `#1F1C19` | Primary text, and the dark surface: capsule nav, Cook Mode and Post-Cook dark (replaces Pine) |
+| Ink | `#1F1C19` | Primary text, and the dark surface: capsule nav and Cook Mode's Ink theme (replaces Pine). Post-Cook is always Cream |
 | muteOnDark | `#CFC6BA` | Secondary text, labels and idle icons on Ink (replaces Sage `#B7BCAB`) |
 
 Ink replaces Pine, Mute `#5E544B` replaces Olive Dark, and muteOnDark `#CFC6BA` was added (theme swap). No green or olive color is used anywhere in the app UI.
@@ -83,8 +83,15 @@ Ink replaces Pine, Mute `#5E544B` replaces Olive Dark, and muteOnDark `#CFC6BA` 
 - 🟢 2.3.5 — Cook Mode colors come only from the Ink and Light Cook Mode palettes (`src/theme/cookPalette.ts`, built from the tokens in 2.1), and its fonts only from the `cook*` type roles. No raw color strings in `src/screens/CookMode`
 
 ### 2.4 Contrast safety (🟢 Structural where checkable)
-- 🟢 2.4.1 — No Terracotta **text** on an Ink surface (2.18:1 fail), and no Terracotta shape on Ink identified only by its edge (on Ink, timer tokens use Clay instead). A Terracotta-filled CTA with a Cream label is allowed on Ink (label 6.97:1): Cook Mode's Next/Finish is one, by design. This reverses the MESA-009 approach for Cook Mode only; Post-Cook still uses the Cream `cookPrimary` button, so the two CTAs now differ. Labels on Ink use Clay or muteOnDark
+- 🟢 2.4.1 — No Terracotta **text** on an Ink surface (2.18:1 fail), and no Terracotta shape on Ink identified only by its edge (on Ink, timer tokens use Clay instead). A Terracotta-filled CTA with a Cream label is allowed on Ink (label 6.97:1): Cook Mode's Next/Finish is one, by design. This reverses the MESA-009 approach for Cook Mode. Post-Cook is always Cream with the Terracotta BottomActionBar (2.5), so no screen in the cooking flow uses `cookPrimary` now. Labels on Ink use Clay or muteOnDark
 - 🟢 2.4.2 — `SUPPORT_EMAIL` defined as a single constant in `src/lib/constants.ts`
+
+### 2.5 Shared cooking-flow components (🟢) — `src/components`, reused by later rounds
+- 🟢 2.5.1 — **BottomActionBar**: fixed to the bottom, 104 tall including the safe area, Cream, padding 14 / 20 / 38, optional 1px Ink 10% top rule. One full-width button: 52 tall, radius 26, Terracotta, Cream label 17/600 plus Lucide arrow-right 20. Scroll content above it pads by `BOTTOM_ACTION_BAR_HEIGHT`
+- 🟢 2.5.2 — **BackButton**: 44 circle, Oat fill (Cream over a photo), Ink chevron-left 22, label "Back"
+- 🟢 2.5.3 — **Checkbox** (24 or 28; radius 7 / 8): unchecked 1.5 Ink border on white, checked Ink fill with a Cream check. The check draws in over 150ms as the box fills; **CheckText** turns the row text Mute and draws a strikethrough left to right across its lines over 200ms. The row around it carries the checkbox role and state. Saved checks appear checked on open without animating
+- 🟢 2.5.4 — **SegmentedControl**: caps label 11/600 Mute, 6 gap, Oat track (44 tall, radius 22, padding 4, gap 2), segments (36 tall, radius 18, min width 44, padding 14, 15px); active white with Ink 600 and a soft shadow, inactive Mute 500. A radio group. Heights are minimums so large Dynamic Type never clips
+- 🟢 2.5.5 — Motion in these components and the three flow screens uses react-native-svg and Reanimated only, falls back to an instant change with Reduce Motion (followed live), and never blocks a tap: a tap during an animation completes it
 
 ---
 
@@ -155,12 +162,14 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 - Note: timer tokens and chips use the flex-wrap segment approach, not inline View-in-Text
 
 ### 3.5 Prep Mode (🟡)
-- Auto-generated checklist from the recipe
-- Progress indicator ("2 of 5 complete")
-- 🟡 3.5.1 — Checking an item fires the success notification haptic (`notificationAsync(Success)`); unchecking fires the lighter selection haptic
-- 🟡 3.5.2 — Inline quantity previews next to each prep item
-- ~~🟡 3.5.3 — Affiliate product card(s) appear here, max 2 per surface, with the disclosure line (4.6)~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval. With the flag off Prep Mode has no TOOLS section and no disclosure
-- 🟡 3.5.4 — "Finish Prep → Start Cook" carries state without forcing re-navigation
+- Cream, side padding 20, top padding safe area + 15, no nav. BackButton (2.5.2) returns to Recipe Detail. Everything below the Back row scrolls, and the last row clears the action bar
+- Label 26 below the top row: the recipe title in caps, 12/600, Terracotta. Headline 10 below: "Prep first." 44/700, −0.045em, line-height 1, Ink
+- Status line 10 below, 15 Mute: "Do these before the heat goes on. {done} of {total} done.", crossfading to "All set. Time to cook." when every task is done
+- Progress bar 14 below: 6 tall, radius 3, Oat track, Ink fill at done/total that slides to its new width over 250ms. Exposed as a progress bar
+- 🟡 3.5.1 — Tasks 22 below: rows at least 72 tall, padding 14 0, 1px Ink 14% top rule, gap 14: Checkbox 28, task text 17/500 (line-height 1.35, wrapping), and a wait badge on the right when the task has one (Oat, 28 tall, padding 0 10, radius 14, Ink 13/600, "{n} min"; a wait not in minutes shows as written). Tapping anywhere on a row toggles it with a **Light impact** haptic
+- 🟡 3.5.2 — The matching ingredient's amount sits inside the task text in 700 ("Grate **2 cloves** garlic"), scaled and converted like the rest of the flow; temperatures are converted
+- 🟡 3.5.3 — The list is the stored tasks plus any the ingredient names imply. Prep checks are saved per recipe (3.7.4). No tools or affiliate section, even with `AFFILIATES_ENABLED` on
+- 🟡 3.5.4 — BottomActionBar "Start cooking" opens Cook Mode with the same scale, whether or not every task is checked
 
 ### 3.6 Profile (🟢)
 - Stats (recipes / cooked / this week)
@@ -173,9 +182,16 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 - 🟡 3.6.5 — "Export recipes" writes one Markdown file, `mesa-recipes-YYYY-MM-DD.md`, to the cache directory and opens the iOS share sheet with it (React Native `Share`, `url` option; no new native dependencies). Per recipe: title, source URL, time, servings, category, ingredients, numbered steps as plain text with ingredient and timer chips spelled out, and the notes from the last cook. The row is disabled, with a caption, when there are no recipes
 
 ### 3.7 Recipe Detail (🟢 + 🟡)
-- Time / servings / tag metadata
-- "Start Prep" and "Start Cooking" CTAs
-- Ingredients list with "Show all N" expansion
+- Photo full-bleed from the top, 320 tall, cover. With no photo: Oat with a Lucide utensils icon 56 in Ink; tapping it opens the add-photo sheet. A compact Cream title bar appears once the photo has scrolled under the buttons
+- Over the photo at safe area + 11, 20 from each edge: Back and More, 44 Cream circles with Ink icons. More opens the overflow menu: Edit Recipe, View Original (imported recipes only), Add / Change Category, Change Photo, Delete Recipe
+- Sheet starting 30 above the photo's bottom edge: Cream, top radius 30, padding 28 24 0, scrolling with the content:
+  - Meal type in caps (12/600, 0.16em, Terracotta), hidden when there is none or it is "Other"; title 8 below (36/700, −0.045em, line-height 1.02, two lines max)
+  - Meta row 16 below, gap 18: Ink Lucide icon 18 + 15/500 Ink text for clock "{total time}", users "{n} servings" (the recipe's yield) and list "{n} ingredients"; each hidden without data
+  - Tags (auto-generated) as Oat pills below the ingredient list; Tools behind `AFFILIATES_ENABLED`
+- 🟡 3.7.1 — Controls 22 below the meta row, side by side (gap 16, wrapping): SERVINGS and UNITS segmented controls (2.5.4). Servings offers 0.5x, 1x and 1.5x the yield, labeled with the serving counts (pretty fractions), or "½x", "1x", "1.5x" with no yield; 1x by default. It replaces the stepper and the ½x / ¼x presets, stays session-only and carries into Prep and Cook Mode. Units is US / Metric, saved as today and carried into Cook Mode
+- 🟡 3.7.2 — "Ingredients" (20/700, −0.03em) with "{checked} of {total}" (14 Mute) on the right, wrapping under it at large Dynamic Type. Every ingredient is listed: rows at least 48 tall, 1px Ink 12% top rule, Checkbox 24, then the scaled and converted amount in 700 and the name (and prep) in 400. The whole row toggles the check
+- 🟡 3.7.3 — BottomActionBar with its top rule: "Start cooking" opens Prep Mode when the recipe has prep tasks (the same list Prep Mode shows), otherwise Cook Mode
+- 🟡 3.7.4 — Ingredient and prep checks are saved per recipe in local storage (`mesa.checks.{ingredients|prep}.{recipeId}`) and survive leaving the screen and relaunching. They clear when the cook is finished, on both Finish paths (to Post-Cook, or straight to Home when the rating prompt is off), and when the recipe is deleted; not on Exit from Cook Mode
 
 ### 3.8 Onboarding — Value Prop (🟢)
 - One-sentence value prop + single "Try it" CTA, no account required
@@ -191,8 +207,12 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 - No paywall, no forced account
 
 ### 3.11 Post-Cook (🟢 + 🟡)
-- "How did it turn out?" rating + notes field
-- ~~🟡 3.11.1 — Affiliate cards ("Used in this recipe"), max 2, with "via Amazon" attribution~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval. With the flag off Post-Cook ends after the notes field: no section label, spacer or divider
+- Full screen, always Cream (whichever theme Cook Mode used), no nav, no close button. There is no way back into Cook Mode: swipe-back is off and back actions are blocked. BottomActionBar "Done" saves pending notes and resets to Home at the tab root; the cook is marked complete when Post-Cook closes
+- One centered column above the action bar, left and right 20, all text centered; it scrolls on short phones instead of shrinking the type: a 112 Oat tile with a Lucide chef-hat 60 (Ink, stroke 1.25); "COOKED TONIGHT" 28 below (12/600 caps, Terracotta); "Nice work." 10 below (64/700, −0.05em, one line, shrinking to fit only on a narrow screen); the recipe name 10 below (17 Mute); a 32×1.5 Ink divider 32 below; "How did it turn out?" 28 below (15 Mute)
+- 🟡 3.11.3 — Stars 6 below: five 48×48 targets (icon 36, stroke 1.5), gap 2; filled Terracotta fill and stroke, empty Mute outline. A tap sets the rating with a selection haptic, and tapping the current top star clears it. Labels "Rate {n} stars". The tapped star pops 1 → 1.08 → 1 over 180ms and newly filled stars fill left to right, 30ms apart
+- 🟡 3.11.4 — Notes 16 below: full column width, 100 tall, radius 16, Oat, no border, padding 14 16, 16 Ink, line-height 1.4, left-aligned, placeholder "Notes for next time" in Mute. Rating saves on tap and notes shortly after typing stops (and on Done). A re-cook starts from the last cook's rating and notes; nothing is written until the user changes something
+- 🟡 3.11.5 — Celebration, once on open (~2.2s): the chef-hat draws itself over ~1.1s; the tile pops 1 → 1.06 → 1 from ~0.85s to 1.7s; a burst of 12 Terracotta lines (stroke 2.5, round caps, 30° apart, alternating radius 70–88 and 72–82) fades in scaling 0.82 → 1 (0.95–1.3s) and out scaling to 1.14 (1.3–2.2s); a success haptic when the burst starts. With Reduce Motion the hat is shown drawn, with no pop or burst. A tap completes it
+- ~~🟡 3.11.1 — Affiliate cards ("Used in this recipe"), max 2, with "via Amazon" attribution~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval. With the flag off Post-Cook ends after the notes field
 - ~~🟢 3.11.2 — Disclosure line below the cards, with the wording in 4.6 (shown only when cards are)~~ — **Off for V1** behind `AFFILIATES_ENABLED` (§4), to be revisited after Amazon mobile app approval
 
 ### 3.12 Cook Mode — Light (🟢)
@@ -203,15 +223,15 @@ Type-only layout on Cream (option P): no photos, chips, filters or category tile
 
 ## 4. Affiliate Implementation (🟢 + 🟡)
 
-> **Off for V1.** Every criterion in this section (Recipe Detail Tools, Prep Mode, Post-Cook, the 2-card cap and the disclosure) is behind `AFFILIATES_ENABLED` in `src/lib/constants.ts`, which is `false` for launch, to be revisited after Amazon mobile app approval. 4.1–4.6 describe behavior with the flag **on** and are not audited while it is off; their absence is not a regression. Tool extraction, stored tools and prices, the click table and the Edge Function are unchanged, so turning the flag on restores this behavior.
+> **Off for V1.** Every criterion in this section (Recipe Detail Tools, Post-Cook, the 2-card cap and the disclosure) is behind `AFFILIATES_ENABLED` in `src/lib/constants.ts`, which is `false` for launch, to be revisited after Amazon mobile app approval. 4.1–4.6 describe behavior with the flag **on** and are not audited while it is off; their absence is not a regression. Tool extraction, stored tools and prices, the click table and the Edge Function are unchanged, so turning the flag on restores this behavior.
 
-- 🟢 4.0 — With `AFFILIATES_ENABLED = false`, no affiliate card, "via Amazon" link or disclosure renders anywhere: Recipe Detail, Prep Mode and Post-Cook hide their tools sections whole (no empty header, spacer or divider), and `AffiliateCard` / `AffiliateDisclosure` render nothing wherever they are used
+- 🟢 4.0 — With `AFFILIATES_ENABLED = false`, no affiliate card, "via Amazon" link or disclosure renders anywhere: Recipe Detail and Post-Cook hide their tools sections whole (no empty header, spacer or divider), and `AffiliateCard` / `AffiliateDisclosure` render nothing wherever they are used
 - 🟢 4.1 — Amazon tag `cookwithmesa-20` present in affiliate link construction
-- 🟢 4.2 — Affiliate cards appear ONLY on Recipe Detail ("Tools" section), Prep Mode and Post-Cook — never in the tab bar, never as an interstitial. (This supersedes §0.1's earlier "Prep Mode and Post-Cook only", which contradicted this line.)
-- 🟢 4.3 — Max 2 cards per surface (Recipe Detail, Prep Mode, Post-Cook)
+- 🟢 4.2 — Affiliate cards appear ONLY on Recipe Detail ("Tools" section) and Post-Cook — never in Prep Mode (removed in Round A), the tab bar or an interstitial
+- 🟢 4.3 — Max 2 cards per surface (Recipe Detail, Post-Cook)
 - 🟢 4.4 — Card pattern: category icon + product name + "via Amazon"; **NO price** (Amazon Associates doesn't allow a hardcoded or estimated price), NO star ratings. The stored `price` is kept but never rendered
 - 🟡 4.5 — Tap opens the partner link in a system web view / share sheet, not an invisible in-app webview
-- 🟢 4.6 — Recipe Detail, Prep Mode and Post-Cook each show, whenever affiliate cards are shown, exactly: "Mesa earns a commission on qualifying purchases. As an Amazon Associate, Mesa earns from qualifying purchases." Caption style, centered, Mute (muteOnDark on the Ink Post-Cook surface, where Mute would be 2.3:1). One shared component and constant (`AffiliateDisclosure`, `AFFILIATE_DISCLOSURE`)
+- 🟢 4.6 — Recipe Detail and Post-Cook each show, whenever affiliate cards are shown, exactly: "Mesa earns a commission on qualifying purchases. As an Amazon Associate, Mesa earns from qualifying purchases." Caption style, centered, Mute (both surfaces are Cream). One shared component and constant (`AffiliateDisclosure`, `AFFILIATE_DISCLOSURE`)
 
 ---
 

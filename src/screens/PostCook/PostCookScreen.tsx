@@ -3,145 +3,210 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
-import { Check, ChevronLeft, Star, X } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useColorScheme,
-  View,
-} from 'react-native';
+import { Star } from 'lucide-react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Line, Path } from 'react-native-svg';
 import { AffiliateCard } from '../../components/AffiliateCard';
 import { AffiliateDisclosure } from '../../components/AffiliateDisclosure';
-import { Button, type ButtonProps } from '../../components/Button';
-import { IconButton } from '../../components/IconButton';
-import { SectionLabel } from '../../components/SectionLabel';
+import { BottomActionBar, BOTTOM_ACTION_BAR_HEIGHT } from '../../components/BottomActionBar';
 import { Text } from '../../components/Text';
 import {
   completeCook,
   getMostRecentCompletedCook,
   setCookNotes,
   setCookRating,
-  type LastCookSummary,
 } from '../../data/cooks';
 import { useRecipeDetail } from '../../data/hooks';
-import { formatRelativeDate } from '../../lib/relativeDate';
+import { useLiveReduceMotion } from '../../hooks/useLiveReduceMotion';
 import { AFFILIATES_ENABLED } from '../../lib/constants';
 import type { MainStackParamList } from '../../navigation/types';
-import type { ColorToken } from '../../theme';
-import { colors, radii, shadows, spacing } from '../../theme';
+import { colors, typography } from '../../theme';
 
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-/**
- * Post-Cook follows system appearance, mirroring Cook Mode's light variant so
- * finishing a cook doesn't flash a different surface than the one just used.
- *
- * Light values are chosen for contrast, not symmetry: dark mode's muted
- * secondary text (`muteOnDark` on Ink, 10.05:1) has no light analog on
- * Cream — `inkMuted` lands near 2.3:1 — so light mode uses mute (6.62:1
- * on Cream) for secondary text and for the unfilled stars, which as 32pt
- * non-text UI still need 3:1.
- */
-type PostCookTheme = {
-  background: string;
-  statusBarStyle: 'light' | 'dark';
-  closeTint: ColorToken;
-  headingColor: ColorToken;
-  secondaryColor: ColorToken;
-  sectionLabelColor: ColorToken;
-  /** Unfilled star + notes placeholder. Filled stars are Terracotta in both. */
-  mutedIcon: string;
-  celebrationBg: string;
-  notesBg: string;
-  notesBorder: string;
-  notesText: string;
-  cardTheme: 'light' | 'dark';
-  barBorder: string;
-  // Same rule as Cook Mode (MESA-014): `cookPrimary` is a Cream fill built for
-  // Ink, so on a Cream background it would render invisible.
-  primaryButtonVariant: ButtonProps['variant'];
-};
+const TOP_BELOW_INSET = 15;
+const SIDE = 20;
+const TILE = 112;
 
-const POST_COOK_THEMES: Record<'dark' | 'light', PostCookTheme> = {
-  dark: {
-    background: colors.ink,
-    statusBarStyle: 'light',
-    closeTint: 'cream',
-    headingColor: 'cream',
-    secondaryColor: 'muteOnDark',
-    sectionLabelColor: 'muteOnDark',
-    mutedIcon: colors.muteOnDark,
-    celebrationBg: colors.cream,
-    notesBg: colors.ink,
-    notesBorder: 'rgba(233, 221, 207, 0.2)',
-    notesText: colors.cream,
-    cardTheme: 'dark',
-    barBorder: 'rgba(247, 242, 234, 0.2)',
-    primaryButtonVariant: 'cookPrimary',
+// ── Celebration timeline (one 2.2s clock, 0 → 1) ──────────────────────
+const CELEBRATION_MS = 2200;
+const at = (ms: number) => ms / CELEBRATION_MS;
+/** The chef-hat draws itself over the first ~1.1s. */
+const HAT_END = at(1100);
+/** The tile pops 1 → 1.06 → 1 from 0.85s to 1.7s. */
+const POP = [at(850), at(1275), at(1700)];
+/** The burst fades and scales in (0.95–1.3s), then out (1.3–2.2s). */
+const BURST = [at(950), at(1300), 1];
+const BURST_START_MS = 950;
+
+// Lucide chef-hat (24 box): its outline and brim, with their measured
+// lengths, so stroke-dashoffset can draw each from 1 to 0 of its length.
+const HAT_PATHS = [
+  {
+    d: 'M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z',
+    length: 60.56,
   },
-  light: {
-    background: colors.cream,
-    statusBarStyle: 'dark',
-    closeTint: 'mute',
-    headingColor: 'ink',
-    secondaryColor: 'mute',
-    sectionLabelColor: 'mute',
-    mutedIcon: colors.mute,
-    // Oat keeps the badge visible against Cream; the check stays Terracotta.
-    celebrationBg: colors.oat,
-    notesBg: colors.oat,
-    notesBorder: 'rgba(31, 28, 25, 0.1)',
-    notesText: colors.ink,
-    cardTheme: 'light',
-    barBorder: 'rgba(31, 28, 25, 0.1)',
-    primaryButtonVariant: 'primary',
-  },
-};
+  { d: 'M6 17h12', length: 12 },
+];
+
+// The burst: 12 lines 30° apart, alternating long (radius 70–88) and short
+// (72–82), drawn around the tile's center.
+const BURST_BOX = 200;
+const BURST_LINES = Array.from({ length: 12 }, (_, i) => {
+  const angle = (i * 30 * Math.PI) / 180;
+  const [inner, outer] = i % 2 === 0 ? [70, 88] : [72, 82];
+  const c = BURST_BOX / 2;
+  return {
+    x1: c + inner * Math.sin(angle),
+    y1: c - inner * Math.cos(angle),
+    x2: c + outer * Math.sin(angle),
+    y2: c - outer * Math.cos(angle),
+  };
+});
+
+const STAR_POP_MS = 180;
+const STAR_STAGGER_MS = 30;
+const STAR_FILL_MS = 120;
+/** Notes save this long after the last keystroke (and on Done). */
+const NOTES_SAVE_DELAY_MS = 500;
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 type Route = RouteProp<MainStackParamList, 'PostCook'>;
+
+function HatPath({ d, length, draw }: { d: string; length: number; draw: SharedValue<number> }) {
+  const props = useAnimatedProps(() => {
+    const p = interpolate(draw.value, [0, HAT_END], [0, 1], Extrapolation.CLAMP);
+    // Ease in-out, so the line starts and lands softly.
+    const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    return {
+      strokeDashoffset: length * (1 - eased),
+      strokeOpacity: eased > 0.001 ? 1 : 0,
+    };
+  });
+  return (
+    <AnimatedPath
+      d={d}
+      stroke={colors.ink}
+      strokeWidth={1.25}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+      strokeDasharray={[length, length]}
+      animatedProps={props}
+    />
+  );
+}
+
+function RatingStar({
+  value,
+  filled,
+  fillDelayMs,
+  popToken,
+  reduceMotion,
+  onPress,
+}: {
+  value: number;
+  filled: boolean;
+  fillDelayMs: number;
+  /** Changes each time this star is tapped, to replay its pop. */
+  popToken: number;
+  reduceMotion: boolean;
+  onPress: () => void;
+}) {
+  const fill = useSharedValue(filled ? 1 : 0);
+  const scale = useSharedValue(1);
+  const wasFilled = useRef(filled);
+
+  useEffect(() => {
+    const already = wasFilled.current;
+    wasFilled.current = filled;
+    cancelAnimation(fill);
+    // Unfilling is instant; a star that was already filling (a new tap
+    // landed mid-ripple) completes at once; only newly filled stars ripple.
+    if (!filled || reduceMotion || already) {
+      fill.value = filled ? 1 : 0;
+      return;
+    }
+    fill.value = withDelay(fillDelayMs, withTiming(1, { duration: STAR_FILL_MS }));
+  }, [filled, fillDelayMs, reduceMotion, fill]);
+
+  useEffect(() => {
+    if (popToken === 0 || reduceMotion) return;
+    cancelAnimation(scale);
+    scale.value = withSequence(
+      withTiming(1.08, { duration: STAR_POP_MS / 2, easing: Easing.out(Easing.quad) }),
+      withTiming(1, { duration: STAR_POP_MS / 2, easing: Easing.in(Easing.quad) }),
+    );
+  }, [popToken, reduceMotion, scale]);
+
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const fillStyle = useAnimatedStyle(() => ({ opacity: fill.value }));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Rate ${value} star${value === 1 ? '' : 's'}`}
+      accessibilityState={{ selected: filled }}
+      style={styles.starTarget}
+    >
+      <Animated.View style={popStyle}>
+        <Star size={36} color={colors.mute} strokeWidth={1.5} />
+        <Animated.View style={[StyleSheet.absoluteFill, fillStyle]} pointerEvents="none">
+          <Star size={36} color={colors.terracotta} fill={colors.terracotta} strokeWidth={1.5} />
+        </Animated.View>
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 export function PostCookScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useLiveReduceMotion();
   const { recipeId, cookId } = route.params;
-
-  // Cook Mode's appearance when it was passed (including a manual light/dark
-  // switch), otherwise the system's. Post-Cook has no toggle of its own.
-  const systemScheme = useColorScheme();
-  const tc =
-    POST_COOK_THEMES[route.params.theme ?? (systemScheme === 'light' ? 'light' : 'dark')];
 
   const { data: recipe, loading } = useRecipeDetail(recipeId);
 
-  const [lastCook, setLastCook] = useState<LastCookSummary>(null);
-  const [lastCookLoaded, setLastCookLoaded] = useState(false);
   const [rating, setRating] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
-  const [initialRating, setInitialRating] = useState<number | null>(null);
-  const [initialNotes, setInitialNotes] = useState('');
+  // The star that was tapped last and a counter to replay its pop; the star
+  // the fill ripple starts from.
+  const [pop, setPop] = useState<{ value: number; token: number }>({ value: 0, token: 0 });
+  const [fillFrom, setFillFrom] = useState(1);
+  // Nothing is written until the user rates or types, so an untouched
+  // Post-Cook leaves this cook unrated, as before.
+  const touched = useRef(false);
+  const latest = useRef({ rating: null as number | null, notes: '' });
 
-  // Initial load: figure out if this is a re-cook with prior rating.
-  // The current in-flight cook still has completedAt: null (we only call
-  // completeCook on unmount), so the helper's isNotNull filter excludes it.
+  // A re-cook starts from the last cook's rating and notes, which carry over
+  // to this cook once the user changes anything.
   useEffect(() => {
     getMostRecentCompletedCook(recipeId)
       .then((prev) => {
-        if (prev && prev.cookId !== cookId) {
-          setLastCook(prev);
+        if (prev && prev.cookId !== cookId && !touched.current) {
           setRating(prev.rating);
-          setInitialRating(prev.rating);
-          const prevNotes = prev.notes ?? '';
-          setNotes(prevNotes);
-          setInitialNotes(prevNotes);
+          setNotes(prev.notes ?? '');
+          latest.current = { rating: prev.rating, notes: prev.notes ?? '' };
         }
       })
-      .catch((e) => console.error('[postcook] failed to load prior cook', e))
-      .finally(() => setLastCookLoaded(true));
+      .catch((e) => console.error('[postcook] failed to load prior cook', e));
   }, [recipeId, cookId]);
 
   useEffect(() => {
@@ -150,68 +215,132 @@ export function PostCookScreen() {
     }
   }, [loading, recipe, navigation]);
 
-  // Cook Mode is pushed beneath this screen (not replaced), so back returns to
-  // the same mounted instance at its last step. If it isn't there (e.g. a
-  // restored stack), disable swipe-back so it can't skip to Recipe Detail —
-  // the chevron's fallback handles that case instead.
-  const state = navigation.getState();
-  const prevRoute = state.routes[state.index - 1];
-  const cookModeBelow = prevRoute?.name === 'CookMode';
-  useEffect(() => {
-    navigation.setOptions({ gestureEnabled: cookModeBelow });
-  }, [navigation, cookModeBelow]);
-
-  // Leaving back into Cook Mode (chevron or iOS swipe-back) means the cook is
-  // still in progress, so it must not be marked complete on unmount. Reset
-  // (Save / X) and pop-to-top still complete it.
-  const returningToCookRef = useRef(false);
+  // The cook is finished: block any back action (Android back, a stray
+  // goBack) into Cook Mode. Swipe-back is off in the navigator; "Done" resets.
   useEffect(
     () =>
       navigation.addListener('beforeRemove', (e) => {
         const type = e.data.action.type;
-        if (type === 'GO_BACK' || type === 'POP' || type === 'REPLACE') {
-          returningToCookRef.current = true;
-        }
+        if (type === 'GO_BACK' || type === 'POP') e.preventDefault();
       }),
     [navigation],
   );
 
-  // Mark this cook as completed on unmount. Rating/notes are saved only via
-  // the explicit Save button — X dismisses without persisting them.
-  useEffect(() => {
-    return () => {
-      if (returningToCookRef.current) return;
-      completeCook(cookId).catch((e) =>
-        console.error('[postcook] failed to complete cook', e),
-      );
-    };
+  // ── Saving as the user interacts ──────────────────────────────────────
+  const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveRating = useCallback(
+    (value: number | null) => {
+      setCookRating(cookId, value).catch((e) => console.error('[postcook] rating save failed', e));
+    },
+    [cookId],
+  );
+  const saveNotesNow = useCallback(() => {
+    if (notesTimer.current) {
+      clearTimeout(notesTimer.current);
+      notesTimer.current = null;
+    }
+    if (!touched.current) return Promise.resolve();
+    return setCookNotes(cookId, latest.current.notes).catch((e) =>
+      console.error('[postcook] notes save failed', e),
+    );
   }, [cookId]);
 
-  if (loading || !recipe) {
-    return <View style={{ flex: 1, backgroundColor: tc.background }} />;
-  }
-
-  // Empty while affiliates are off, which hides the whole tools section and
-  // its disclosure.
-  const displayedTools = AFFILIATES_ENABLED ? recipe.tools.slice(0, 2) : [];
-  const isRecookWithRating =
-    lastCookLoaded && lastCook !== null && lastCook.rating !== null;
-  const heroTitle = isRecookWithRating ? 'Welcome back.' : 'Nice work.';
-  const notesPlaceholder = isRecookWithRating
-    ? 'Update your notes…'
-    : 'Any notes for next time…';
-  const hasUnsavedChanges =
-    rating !== initialRating || notes.trim() !== initialNotes.trim();
+  // Leaving (Done resets the stack): write any pending notes, then mark the
+  // cook complete.
+  useEffect(
+    () => () => {
+      void saveNotesNow();
+      completeCook(cookId).catch((e) => console.error('[postcook] failed to complete cook', e));
+    },
+    [cookId, saveNotesNow],
+  );
 
   const handleStarPress = (value: number) => {
     void Haptics.selectionAsync();
-    setRating((prev) => (prev === value ? null : value));
+    const next = rating === value ? null : value;
+    // The first change also keeps any notes carried over from the last cook.
+    if (!touched.current) {
+      touched.current = true;
+      void saveNotesNow();
+    }
+    latest.current.rating = next;
+    setFillFrom((rating ?? 0) + 1);
+    setRating(next);
+    setPop((p) => ({ value, token: p.token + 1 }));
+    saveRating(next);
   };
 
-  // Finishing the cook (save or dismiss) resets the Main stack to a single
-  // Tabs route with Home selected. Reset (not goBack) so the user can't swipe
-  // back into RecipeDetail / CookMode — the cook has ended.
-  const goHome = () => {
+  const handleNotesChange = (text: string) => {
+    if (!touched.current) {
+      touched.current = true;
+      // Keep a rating carried over from the last cook too.
+      saveRating(latest.current.rating);
+    }
+    latest.current.notes = text;
+    setNotes(text);
+    if (notesTimer.current) clearTimeout(notesTimer.current);
+    notesTimer.current = setTimeout(() => void saveNotesNow(), NOTES_SAVE_DELAY_MS);
+  };
+
+  // ── Celebration: plays once on open ───────────────────────────────────
+  const clock = useSharedValue(0);
+  const hapticFired = useRef(false);
+  const hapticTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fireSuccess = useCallback(() => {
+    if (hapticFired.current) return;
+    hapticFired.current = true;
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }, []);
+  const started = useRef(false);
+  const ready = !loading && !!recipe;
+  useEffect(() => {
+    if (!ready || started.current) return;
+    started.current = true;
+    if (reduceMotion) {
+      clock.value = 1;
+      fireSuccess();
+      return;
+    }
+    clock.value = withTiming(1, { duration: CELEBRATION_MS, easing: Easing.linear });
+    hapticTimer.current = setTimeout(fireSuccess, BURST_START_MS);
+  }, [ready, reduceMotion, clock, fireSuccess]);
+  useEffect(
+    () => () => {
+      if (hapticTimer.current) clearTimeout(hapticTimer.current);
+    },
+    [],
+  );
+
+  // A tap during the celebration completes it at once; nothing waits on it.
+  const completeCelebration = () => {
+    if (clock.value >= 1) return;
+    cancelAnimation(clock);
+    clock.value = 1;
+    if (hapticTimer.current) clearTimeout(hapticTimer.current);
+    fireSuccess();
+  };
+
+  const tileStyle = useAnimatedStyle(() => ({
+    transform: [
+      { scale: interpolate(clock.value, POP, [1, 1.06, 1], Extrapolation.CLAMP) },
+    ],
+  }));
+  const burstStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(clock.value, BURST, [0, 1, 0], Extrapolation.CLAMP),
+    transform: [{ scale: interpolate(clock.value, BURST, [0.82, 1, 1.14], Extrapolation.CLAMP) }],
+  }));
+
+  if (loading || !recipe) {
+    return <View style={styles.root} />;
+  }
+
+  // Empty while affiliates are off, which hides the tools and the disclosure.
+  const displayedTools = AFFILIATES_ENABLED ? recipe.tools.slice(0, 2) : [];
+
+  // Done: back to Home at the tab root. Reset (not goBack) so the user can't
+  // swipe back into Recipe Detail or Cook Mode: the cook has ended.
+  const handleDone = () => {
+    void saveNotesNow();
     navigation.reset({
       index: 0,
       routes: [
@@ -226,217 +355,133 @@ export function PostCookScreen() {
     });
   };
 
-  const handleSave = async () => {
-    void Haptics.selectionAsync();
-    try {
-      await setCookRating(cookId, rating);
-      await setCookNotes(cookId, notes);
-    } catch (e) {
-      console.error('[postcook] save failed', e);
-    }
-    goHome();
-  };
-
-  // Back to Cook Mode at the final step. goBack() keeps the existing instance
-  // (and its timers/theme/text size/scale); the fallback only runs when Cook
-  // Mode isn't beneath this screen.
-  const handleBack = () => {
-    if (cookModeBelow) {
-      navigation.goBack();
-    } else {
-      navigation.replace('CookMode', {
-        recipeId: recipe.id,
-        stepIndex: Math.max(recipe.steps.length - 1, 0),
-        scale: route.params.scale,
-      });
-    }
-  };
-
-  const handleDismiss = async () => {
-    // completeCook fires on unmount. A rating or note the user already entered
-    // is kept: closing with X used to discard it without a word.
-    if (hasUnsavedChanges) {
-      try {
-        await setCookRating(cookId, rating);
-        await setCookNotes(cookId, notes);
-      } catch (e) {
-        console.error('[postcook] save on dismiss failed', e);
-      }
-    }
-    goHome();
-  };
+  const notesType = typography.notes;
 
   return (
-    <View style={[styles.root, { backgroundColor: tc.background }]}>
-      <StatusBar style={tc.statusBarStyle} />
+    <View style={styles.root} onTouchStart={completeCelebration}>
+      <StatusBar style="dark" />
 
-      {/* ── Back + close buttons — fixed above scroll ───────────────── */}
-      <View style={[styles.closeRow, { paddingTop: insets.top + spacing.sm }]}>
-        <View style={styles.headerIconWrap}>
-          <IconButton
-            icon={ChevronLeft}
-            tint={tc.closeTint}
-            size="md"
-            onPress={handleBack}
-            accessibilityLabel="Back to cooking"
-          />
-        </View>
-        <IconButton
-          icon={X}
-          tint={tc.closeTint}
-          size="md"
-          onPress={handleDismiss}
-          accessibilityLabel="Close without saving"
-        />
-      </View>
-
-      {/* ── Scrollable content ───────────────────────────────────────── */}
       <ScrollView
-        style={styles.scroll}
+        style={styles.root}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom:
-              insets.bottom + (hasUnsavedChanges ? spacing.xxl * 2 : spacing.xxl),
-          },
-        ]}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={[
+          styles.column,
+          { paddingTop: insets.top + TOP_BELOW_INSET, paddingBottom: BOTTOM_ACTION_BAR_HEIGHT + 24 },
+        ]}
       >
-        {/* Space below close button */}
-        <View style={{ height: spacing.xxl }} />
-
-        {/* ── Celebration mark ───────────────────────────────────────── */}
-        <View style={styles.centerRow}>
-          <View style={[styles.celebrationMark, { backgroundColor: tc.celebrationBg }]}>
-            <Check size={28} color={colors.terracotta} strokeWidth={2} />
-          </View>
-        </View>
-
-        <View style={{ height: spacing.lg }} />
-
-        {/* ── Celebration text ───────────────────────────────────────── */}
-        <Text role="display" color={tc.headingColor} align="center">{heroTitle}</Text>
-        <View style={{ height: spacing.xs }} />
-        <Text role="caption" color={tc.secondaryColor} align="center">{recipe.title}</Text>
-
-        {isRecookWithRating && lastCook && (
-          <>
-            <View style={{ height: spacing.xs }} />
-            <Text role="caption" color={tc.secondaryColor} align="center">
-              Last rated {formatRelativeDate(lastCook.completedAt)}
-            </Text>
-          </>
-        )}
-
-        <View style={{ height: spacing.xl }} />
-
-        {/* ── Star rating ────────────────────────────────────────────── */}
-        <View style={styles.centerRow}>
-          <View style={styles.starsRow}>
-            {[1, 2, 3, 4, 5].map((value) => {
-              const filled = rating !== null && value <= rating;
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => handleStarPress(value)}
-                  hitSlop={4}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Rate ${value} star${value > 1 ? 's' : ''}`}
-                >
-                  <Star
-                    size={32}
-                    color={filled ? colors.terracotta : tc.mutedIcon}
-                    fill={filled ? colors.terracotta : 'none'}
-                    strokeWidth={1.5}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={{ height: spacing.sm }} />
-        <Text role="caption" color={tc.secondaryColor} align="center">How did it turn out?</Text>
-
-        <View style={{ height: spacing.xl }} />
-
-        {/* ── Notes textarea ─────────────────────────────────────────── */}
-        <View style={styles.paddingH}>
-          <TextInput
-            value={notes}
-            onChangeText={setNotes}
-            placeholder={notesPlaceholder}
-            placeholderTextColor={tc.mutedIcon}
-            multiline
-            style={[
-              styles.notesInput,
-              { backgroundColor: tc.notesBg, borderColor: tc.notesBorder, color: tc.notesText },
-            ]}
-            textAlignVertical="top"
-            accessibilityLabel="Cooking notes"
-          />
-        </View>
-
-        {/* Gap above the tools section. Kept with the flag on so Post-Cook
-            matches today; with it off nothing follows the notes. */}
-        {AFFILIATES_ENABLED && <View style={{ height: spacing.xl }} />}
-
-        {/* ── Tools section ──────────────────────────────────────────── */}
-        {displayedTools.length > 0 && (
-          <>
-            <View style={styles.paddingH}>
-              <SectionLabel color={tc.sectionLabelColor}>USED IN THIS RECIPE</SectionLabel>
-            </View>
-            <View style={{ height: spacing.md }} />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.toolsCarouselOuter}
-              contentContainerStyle={styles.toolsCarousel}
-            >
-              {displayedTools.map((tool) => (
-                <View key={tool.id} style={styles.toolCardWrap}>
-                  <AffiliateCard
-                    productName={tool.name}
-                    partner={tool.partner}
-                    theme={tc.cardTheme}
-                    toolId={tool.id}
-                    recipeId={recipe.id}
-                    affiliateUrl={tool.affiliateUrl}
-                    source="post_cook"
-                  />
-                </View>
+        {/* ── Celebration tile, with the burst around it ─────────────────── */}
+        <View style={styles.tileWrap}>
+          <Animated.View pointerEvents="none" style={[styles.burst, burstStyle]}>
+            <Svg width={BURST_BOX} height={BURST_BOX}>
+              {BURST_LINES.map((l, i) => (
+                <Line
+                  key={i}
+                  {...l}
+                  stroke={colors.terracotta}
+                  strokeWidth={2.5}
+                  strokeLinecap="round"
+                />
               ))}
-            </ScrollView>
+            </Svg>
+          </Animated.View>
+          {/* Decorative: hidden from VoiceOver. */}
+          <Animated.View
+            style={[styles.tile, tileStyle]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Svg width={60} height={60} viewBox="0 0 24 24">
+              {HAT_PATHS.map((p) => (
+                <HatPath key={p.d} d={p.d} length={p.length} draw={clock} />
+              ))}
+            </Svg>
+          </Animated.View>
+        </View>
 
-            <View style={{ height: spacing.xl }} />
-          </>
-        )}
+        <Text role="flowLabel" align="center" style={styles.label}>
+          COOKED TONIGHT
+        </Text>
+        {/* One line: capped just above its size, and shrinks to fit on a
+            narrower (Display Zoom) screen rather than truncating. */}
+        <Text
+          role="postHeadline"
+          align="center"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={1.1}
+          accessibilityRole="header"
+          style={styles.headline}
+        >
+          Nice work.
+        </Text>
+        <Text role="postRecipeName" align="center" style={styles.recipeName}>
+          {recipe.title}
+        </Text>
 
-        {/* ── Affiliate disclosure ── only beside affiliate links ───── */}
+        <View style={styles.divider} />
+
+        <Text role="statusLine" align="center" style={styles.prompt}>
+          How did it turn out?
+        </Text>
+        <View style={styles.stars}>
+          {[1, 2, 3, 4, 5].map((value) => {
+            const filled = rating !== null && value <= rating;
+            return (
+              <RatingStar
+                key={value}
+                value={value}
+                filled={filled}
+                fillDelayMs={Math.max(0, value - fillFrom) * STAR_STAGGER_MS}
+                popToken={pop.value === value ? pop.token : 0}
+                reduceMotion={reduceMotion}
+                onPress={() => handleStarPress(value)}
+              />
+            );
+          })}
+        </View>
+
+        <TextInput
+          value={notes}
+          onChangeText={handleNotesChange}
+          placeholder="Notes for next time"
+          placeholderTextColor={colors.mute}
+          multiline
+          textAlignVertical="top"
+          accessibilityLabel="Notes for next time"
+          style={[
+            styles.notes,
+            {
+              fontFamily: notesType.fontFamily,
+              fontSize: notesType.fontSize,
+              lineHeight: notesType.lineHeight,
+              color: colors[notesType.color],
+            },
+          ]}
+        />
+
+        {/* ── Tools (affiliate; off while AFFILIATES_ENABLED is false) ───── */}
         {displayedTools.length > 0 && (
-          <View style={styles.paddingH}>
-            <AffiliateDisclosure theme={tc.cardTheme} />
+          <View style={styles.tools}>
+            {displayedTools.map((tool) => (
+              <AffiliateCard
+                key={tool.id}
+                productName={tool.name}
+                partner={tool.partner}
+                theme="light"
+                toolId={tool.id}
+                recipeId={recipe.id}
+                affiliateUrl={tool.affiliateUrl}
+                source="post_cook"
+              />
+            ))}
+            <AffiliateDisclosure theme="light" />
           </View>
         )}
       </ScrollView>
 
-      {/* ── Save CTA — appears only when there's something new to persist ── */}
-      {hasUnsavedChanges && (
-        <View
-          style={[
-            styles.saveBar,
-            {
-              paddingBottom: insets.bottom > 0 ? insets.bottom : spacing.lg,
-              backgroundColor: tc.background,
-              borderTopColor: tc.barBorder,
-            },
-          ]}
-        >
-          <Button variant={tc.primaryButtonVariant} label="Save" onPress={handleSave} />
-        </View>
-      )}
+      <BottomActionBar label="Done" onPress={handleDone} />
     </View>
   );
 }
@@ -444,75 +489,80 @@ export function PostCookScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: colors.cream,
   },
-  // ── Close button ────────────────────────────────────────────────────
-  closeRow: {
-    flexDirection: 'row',
+  // One column, centered in the space above the action bar; it scrolls on
+  // short phones instead of shrinking the type.
+  column: {
+    flexGrow: 1,
+    justifyContent: 'center',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingBottom: spacing.sm,
+    paddingHorizontal: SIDE,
   },
-  // Matches Prep Mode's header back-button slot.
-  headerIconWrap: {
-    width: 40,
-    alignItems: 'center',
-  },
-  // ── Scroll ──────────────────────────────────────────────────────────
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 0,
-  },
-  paddingH: {
-    paddingHorizontal: spacing.lg,
-  },
-  // ── Celebration ─────────────────────────────────────────────────────
-  centerRow: {
-    alignItems: 'center',
-  },
-  celebrationMark: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  tileWrap: {
+    width: TILE,
+    height: TILE,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.card,
   },
-  // ── Stars ───────────────────────────────────────────────────────────
-  starsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+  tile: {
+    width: TILE,
+    height: TILE,
+    borderRadius: TILE / 2,
+    backgroundColor: colors.oat,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  // ── Notes ───────────────────────────────────────────────────────────
-  notesInput: {
-    borderWidth: 1,
-    borderRadius: radii.md,
-    padding: spacing.base,
-    minHeight: 100,
-    fontFamily: 'Inter_400Regular',
-    fontSize: 16,
-    lineHeight: 26,
-  },
-  // ── Tools carousel ──────────────────────────────────────────────────
-  toolsCarouselOuter: {},
-  toolsCarousel: {
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.lg,
-    gap: spacing.md,
-  },
-  toolCardWrap: {
-    width: 280,
-  },
-  // ── Save bar ────────────────────────────────────────────────────────
-  saveBar: {
+  burst: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    width: BURST_BOX,
+    height: BURST_BOX,
+    left: (TILE - BURST_BOX) / 2,
+    top: (TILE - BURST_BOX) / 2,
+  },
+  label: {
+    marginTop: 28,
+  },
+  headline: {
+    marginTop: 10,
+  },
+  recipeName: {
+    marginTop: 10,
+  },
+  divider: {
+    marginTop: 32,
+    width: 32,
+    height: 1.5,
+    backgroundColor: colors.ink,
+  },
+  prompt: {
+    marginTop: 28,
+  },
+  stars: {
+    flexDirection: 'row',
+    gap: 2,
+    marginTop: 6,
+  },
+  starTarget: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notes: {
+    alignSelf: 'stretch',
+    marginTop: 16,
+    minHeight: 100,
+    borderRadius: 16,
+    backgroundColor: colors.oat,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
+    textAlign: 'left',
+  },
+  tools: {
+    alignSelf: 'stretch',
+    gap: 12,
+    marginTop: 32,
   },
 });

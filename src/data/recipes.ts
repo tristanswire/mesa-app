@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { db } from '../db/client';
+import { clearRecipeChecks } from './checks';
 import { deleteRecipePhotoFile, saveRecipePhoto, sweepOrphanPhotos } from '../lib/recipePhoto';
 import {
   buildLikePattern,
@@ -274,6 +275,9 @@ export async function deleteRecipe(recipeId: string): Promise<void> {
   // Cascade doesn't reach the filesystem — without this the JPEG outlives the
   // recipe forever, invisible to the user and to any cleanup path.
   deleteRecipePhotoFile(localPhoto);
+  // Saved ingredient and prep checks live in local storage, outside the
+  // cascade; drop them too.
+  void clearRecipeChecks(recipeId);
 }
 
 export async function getRecipe(id: string): Promise<RecipeDetail | null> {
