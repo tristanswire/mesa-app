@@ -18,7 +18,15 @@ export type TypographyRole =
   | 'caption'
   | 'cookModeBody'
   | 'cookModeStepNumber'
-  | 'cookModeIngredientChip';
+  | 'cookModeIngredientChip'
+  | 'cookStep'
+  | 'cookChipAmount'
+  | 'cookTopLabel'
+  | 'cookCounter'
+  | 'cookRecipeLabel'
+  | 'cookCardBody'
+  | 'cookButton'
+  | 'cookTextSizeButton';
 
 /**
  * Font family strings match @expo-google-fonts/inter export names.
@@ -92,5 +100,76 @@ export const typography: Record<TypographyRole, TypographyStyle> = {
     fontSize: 15,
     fontWeight: '700',
     color: 'oat',
+  },
+  // ── Cook Mode (Dec 9 design). Sizes that depend on the Aa setting and
+  // Dynamic Type (cookStep, cookChipAmount) are set at render time; the roles
+  // carry the family, weight and tracking. ────────────────────────────────
+  /** Step text, ingredient names and timer text: 500, line-height 1.5, tracking -0.01em. Size 24/28/32. */
+  cookStep: {
+    fontFamily: Inter.medium,
+    fontSize: 24,
+    fontWeight: '500',
+    lineHeight: 36,
+    letterSpacing: -0.24,
+    color: 'cream',
+  },
+  /** The amount inside an ingredient chip: 600, same size as the step. */
+  cookChipAmount: {
+    fontFamily: Inter.semiBold,
+    fontSize: 24,
+    fontWeight: '600',
+    lineHeight: 36,
+    letterSpacing: -0.24,
+    color: 'clay',
+  },
+  /** "Exit" in the top row. */
+  cookTopLabel: {
+    fontFamily: Inter.semiBold,
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 20,
+    color: 'muteOnDark',
+  },
+  /** "Step n of total". */
+  cookCounter: {
+    fontFamily: Inter.semiBold,
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 18,
+    color: 'muteOnDark',
+  },
+  /** Recipe title above the step: caps 12/600, tracking 0.16em. */
+  cookRecipeLabel: {
+    fontFamily: Inter.semiBold,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    letterSpacing: 1.92,
+    color: 'clay',
+    textTransform: 'uppercase',
+  },
+  /** NEXT and YOU'LL NEED card text: 16, line-height 1.4. */
+  cookCardBody: {
+    fontFamily: Inter.regular,
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: 'muteOnDark',
+  },
+  /** The Next / Finish label. */
+  cookButton: {
+    fontFamily: Inter.semiBold,
+    fontSize: 17,
+    fontWeight: '600',
+    lineHeight: 22,
+    color: 'cream',
+  },
+  /** "Aa" on the text-size button. */
+  cookTextSizeButton: {
+    fontFamily: Inter.bold,
+    fontSize: 15,
+    fontWeight: '700',
+    lineHeight: 18,
+    color: 'cream',
   },
 } as const;

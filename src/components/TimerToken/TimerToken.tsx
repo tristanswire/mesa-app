@@ -10,19 +10,11 @@ export interface TimerTokenProps {
   status?: TimerStatus;
   remainingSeconds?: number;
   theme?: 'dark' | 'light';
-  /**
-   * Cook Mode on Ink: a 1.5 edge in muteOnDark once the pill is running or
-   * done, since the Terracotta (2.18:1) and Mute (2.30:1) fills alone don't
-   * stand out from Ink. The idle pill's edge matches its Oat fill, so the pill
-   * keeps one size in every state. Off by default.
-   */
-  outlined?: boolean;
   onPress?: () => void;
 }
 
 // Larger, non-bold pill that reads as a clear button affordance while still
-// flowing inline with the surrounding step text (20pt in onboarding and
-// StepCard, 28pt and up in Cook Mode). Idle background flips by
+// flowing inline with the surrounding 20pt body text. Idle background flips by
 // surface — Oat on Ink, Terracotta on Cream — so the pill always has enough
 // contrast against the page. Running state is Terracotta in both modes so a
 // counting-down timer reads the same regardless of theme.
@@ -31,13 +23,9 @@ export function TimerToken({
   status = 'idle',
   remainingSeconds = 0,
   theme = 'dark',
-  outlined = false,
   onPress,
 }: TimerTokenProps) {
   const { bg, fg } = colorsForState(status, theme);
-  const edge = outlined
-    ? { borderWidth: 1.5, borderColor: status === 'idle' ? bg : colors.muteOnDark }
-    : null;
 
   let displayText: string;
   if (status === 'running') {
@@ -50,9 +38,9 @@ export function TimerToken({
 
   return (
     // Rendered as a flex item inside the CookMode step-body wrapping row
-    // (Phase 3.24). The chip is 30pt tall (33 with Cook Mode's outline) —
-    // paddingVertical 3 on a 24pt label lineHeight — so it is no taller than
-    // the step text's line and doesn't grow the row it lands in. No translateY / alignSelf hacks
+    // (Phase 3.24). The chip is sized to 30pt — paddingVertical 3 on a
+    // 24pt label lineHeight — so it matches cookModeBody's lineHeight and
+    // doesn't grow the row it lands in. No translateY / alignSelf hacks
     // needed: the parent's alignItems: center handles vertical alignment.
     <Pressable
       onPress={onPress}
@@ -69,7 +57,6 @@ export function TimerToken({
       style={({ pressed }) => [
         styles.chip,
         { backgroundColor: bg },
-        edge,
         pressed && styles.pressed,
       ]}
     >

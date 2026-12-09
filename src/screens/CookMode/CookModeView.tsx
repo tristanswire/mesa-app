@@ -4,101 +4,38 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowRight, ChevronLeft, SlidersHorizontal } from 'lucide-react-native';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ActionSheetIOS, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ArrowRight, ChevronLeft, Moon, Sun } from 'lucide-react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
+  interpolateColor,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconButton } from '../../components/IconButton';
 import { Text } from '../../components/Text';
-import { CookStepPane, type PaneTheme } from './CookStepPane';
+import { CookStepPane } from './CookStepPane';
 import { completeCook } from '../../data/cooks';
 import { useRecipeDetail } from '../../data/hooks';
 import { getUserPreferences, type MeasurementSystem } from '../../data/preferences';
 import type { MainStackParamList } from '../../navigation/types';
-import type { ColorToken } from '../../theme';
-import { colors } from '../../theme';
-import { COOK_TEXT_SCALE, COOK_TEXT_SIZE_LABELS, type CookTextSize } from './textSize';
+import { colors, cookPalettes, type CookPalette } from '../../theme';
+import { COOK_TEXT_SIZE_NAMES, cookStepType, type CookTextSize } from './textSize';
 import { useTimerManager } from './useTimerManager';
-
-// Light mirrors dark one for one: Ink -> Cream background, Cream -> Ink text,
-// muteOnDark -> Mute labels, Clay -> Terracotta accents, Cream tints -> Ink
-// tints, and the 8% / 10% Cream surfaces -> Oat. Terracotta (the Next button
-// and the running timer) is the same in both.
-type CookTheme = {
-  background: string;
-  statusBarStyle: 'light' | 'dark';
-  /** Exit, the step counter and the settings icon. */
-  labelColor: ColorToken;
-  /** Recipe label, card labels, the current dot and chip amounts. */
-  accentColor: ColorToken;
-  dotDone: string;
-  dotUpcoming: string;
-  prevBorder: string;
-  prevIcon: string;
-  pane: PaneTheme;
-};
-
-const THEMES: Record<'dark' | 'light', CookTheme> = {
-  dark: {
-    background: colors.ink,
-    statusBarStyle: 'light',
-    labelColor: 'muteOnDark', // 10.05:1 on Ink
-    accentColor: 'clay', // 6.13:1 on Ink
-    dotDone: 'rgba(247, 242, 234, 0.55)',
-    dotUpcoming: 'rgba(247, 242, 234, 0.2)',
-    prevBorder: 'rgba(247, 242, 234, 0.4)',
-    prevIcon: colors.cream,
-    pane: {
-      bodyTextColor: 'cream', // 15.22:1
-      accentColor: 'clay', // 4.95:1 on the 8% card
-      cardBackground: 'rgba(247, 242, 234, 0.08)',
-      cardTextColor: 'muteOnDark', // 8.11:1 on the 8% card
-      chip: {
-        // 10%, not the board's 12%: Clay amounts on a 12% chip are 4.34:1,
-        // under AA; at 10% they are 4.66:1 (Cream names 11.56:1).
-        background: 'rgba(247, 242, 234, 0.1)',
-        amount: 'clay',
-        name: 'cream',
-      },
-      timerTheme: 'dark',
-      timerOutlined: true,
-      fadeColor: ['rgba(31, 28, 25, 0)', 'rgba(31, 28, 25, 1)'],
-    },
-  },
-  light: {
-    background: colors.cream,
-    statusBarStyle: 'dark',
-    labelColor: 'mute', // 6.62:1 on Cream
-    accentColor: 'terracotta', // 6.97:1 on Cream
-    dotDone: 'rgba(31, 28, 25, 0.55)',
-    dotUpcoming: 'rgba(31, 28, 25, 0.2)',
-    prevBorder: 'rgba(31, 28, 25, 0.4)',
-    prevIcon: colors.ink,
-    pane: {
-      bodyTextColor: 'ink', // 15.22:1
-      accentColor: 'terracotta', // 5.81:1 on Oat
-      cardBackground: colors.oat,
-      cardTextColor: 'mute', // 5.52:1 on Oat (the old inkMuted preview was 2.78:1)
-      chip: { background: colors.oat, amount: 'terracotta', name: 'ink' },
-      timerTheme: 'light',
-      timerOutlined: false,
-      fadeColor: ['rgba(247, 242, 234, 0)', 'rgba(247, 242, 234, 1)'],
-    },
-  },
-};
 
 /** Top padding below the safe-area inset, matching Home. */
 const TOP_BELOW_INSET = 15;
 const SIDE = 24;
+/** Recipes with more steps than this show only the counter, no dots. */
+const MAX_DOTS = 20;
 
 // Swipe must be deliberate: commit on either enough horizontal travel OR a
 // fast flick in the same direction. Distance is a fraction of screen width so
@@ -109,6 +46,10 @@ const SWIPE_COMMIT_VELOCITY = 500;
 
 /** Slide duration on commit. Fast enough not to delay a cook mid-task. */
 const SLIDE_DURATION_MS = 280;
+/** The current dot stretching to the new step. Shorter than the slide, so it lands first. */
+const DOT_DURATION_MS = 200;
+/** Cream ↔ Ink crossfade and the sun/moon swap. */
+const THEME_FADE_MS = 250;
 
 /**
  * Drag past the first/last step is damped rather than blocked outright, so the
@@ -127,8 +68,60 @@ export type CookModeViewProps = {
   cookId: string;
   onToggleTheme?: () => void;
   textSize: CookTextSize;
-  onSetTextSize: (size: CookTextSize) => void;
+  /** The Aa button: 24 → 28 → 32 → 24, saved by the caller. */
+  onCycleTextSize: () => void;
 };
+
+/**
+ * One progress dot. `position` is the current step as a continuous value, so
+ * while it moves between two steps the old dot narrows from 24 to 8 as the new
+ * one widens, and the accent color moves with it.
+ */
+function ProgressDot({
+  index,
+  position,
+  palette,
+}: {
+  index: number;
+  position: SharedValue<number>;
+  palette: CookPalette;
+}) {
+  const accent = colors[palette.accent];
+  const { dotDone, dotUpcoming } = palette;
+  const style = useAnimatedStyle(() => {
+    const t = Math.max(0, 1 - Math.abs(index - position.value));
+    const base = index < position.value ? dotDone : dotUpcoming;
+    return {
+      width: 8 + 16 * t,
+      backgroundColor: interpolateColor(t, [0, 1], [base, accent]),
+    };
+  });
+  return <Animated.View style={[styles.dot, style]} />;
+}
+
+/**
+ * Reduce Motion, kept current while Cook Mode is open. Reanimated's
+ * useReducedMotion reads the setting once; a cook can be long enough for the
+ * user to change it midway.
+ */
+function useLiveReduceMotion(): boolean {
+  const initial = useReducedMotion();
+  const [enabled, setEnabled] = useState(initial);
+  useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => {
+        if (!cancelled) setEnabled(value);
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setEnabled);
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, []);
+  return enabled;
+}
 
 export function CookModeView({
   recipeId,
@@ -138,46 +131,21 @@ export function CookModeView({
   cookId,
   onToggleTheme,
   textSize,
-  onSetTextSize,
+  onCycleTextSize,
 }: CookModeViewProps) {
   useKeepAwake();
 
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const insets = useSafeAreaInsets();
-  const tc = THEMES[theme];
+  const palette = cookPalettes[theme];
+  // Every motion here falls back to an instant change with Reduce Motion.
+  const reduceMotion = useLiveReduceMotion();
 
   const { data: recipe, loading } = useRecipeDetail(recipeId);
   const { timers, startTimer, cancelTimer, dismissCompletedTimer } = useTimerManager();
 
-  const showSettings = useCallback(() => {
-    // Fixed option order so the index→action mapping below stays stable. The
-    // current text size is marked with a checkmark.
-    const sizeLabel = (size: CookTextSize) =>
-      `Text size: ${COOK_TEXT_SIZE_LABELS[size]}${textSize === size ? '  ✓' : ''}`;
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        options: [
-          'Cancel',
-          theme === 'dark' ? 'Switch to light' : 'Switch to dark',
-          sizeLabel('M'),
-          sizeLabel('L'),
-          sizeLabel('XL'),
-        ],
-        cancelButtonIndex: 0,
-        title: 'Cook settings',
-        userInterfaceStyle: theme,
-      },
-      (buttonIndex) => {
-        if (buttonIndex === 1) onToggleTheme?.();
-        else if (buttonIndex === 2) onSetTextSize('M');
-        else if (buttonIndex === 3) onSetTextSize('L');
-        else if (buttonIndex === 4) onSetTextSize('XL');
-      },
-    );
-  }, [theme, textSize, onSetTextSize, onToggleTheme]);
-
   const [stepIndex, setStepIndex] = useState(initialStepIndex);
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, fontScale } = useWindowDimensions();
 
   // Ingredient chips are stored as pre-rendered display strings, so the
   // US/Metric preference has to be applied at render time. Read once on mount,
@@ -200,18 +168,27 @@ export function CookModeView({
   const translateX = useSharedValue(0);
 
   // Gesture worklets run on the UI thread and can't read React state, so the
-  // bounds they need are mirrored into shared values.
+  // bounds they need are mirrored into shared values. stepIndexSV is the step
+  // the panes are rendered around; pendingStepSV is the step the user is
+  // heading to. They differ only while a slide is in flight, and every new
+  // slide, swipe or tap works from pendingStepSV, so a tap that lands mid-slide
+  // acts on where the user is going, never on the step being left.
   const stepIndexSV = useSharedValue(initialStepIndex);
+  const pendingStepSV = useSharedValue(initialStepIndex);
   const lastIndexSV = useSharedValue(0);
   const widthSV = useSharedValue(screenWidth);
+
+  // The dots' current step as a continuous value. Its target is pendingStepSV.
+  const dotPosition = useSharedValue(initialStepIndex);
 
   useEffect(() => {
     widthSV.value = screenWidth;
   }, [screenWidth, widthSV]);
 
-  useEffect(() => {
-    stepIndexSV.value = stepIndex;
-  }, [stepIndex, stepIndexSV]);
+  /** Commit whatever step the user is heading to. */
+  const commitStep = useCallback(() => {
+    setStepIndex(pendingStepSV.value);
+  }, [pendingStepSV]);
 
   /**
    * Reset the row offset *after* the step index changes, not inside the
@@ -219,32 +196,63 @@ export function CookModeView({
    * the incoming pane visually centered; once stepIndex updates, that pane is
    * re-rendered at offset 0, so setting translateX back to 0 here is a no-op
    * visually. Resetting earlier would flash the outgoing step for one frame.
+   * The dots have already landed (their move is shorter than the slide); this
+   * only pins them to the committed step.
+   *
+   * If a tap moved the target again while this step was being committed,
+   * catch up to it at once instead of settling on a step the user has left.
    */
   useLayoutEffect(() => {
+    stepIndexSV.value = stepIndex;
+    const pending = pendingStepSV.value;
+    if (pending !== stepIndex) {
+      cancelAnimation(translateX);
+      setStepIndex(pending);
+      return;
+    }
     translateX.value = 0;
-  }, [stepIndex, translateX]);
-
-  const goToStep = useCallback((delta: 1 | -1) => {
-    setStepIndex((i) => i + delta);
-  }, []);
+    cancelAnimation(dotPosition);
+    dotPosition.value = stepIndex;
+  }, [stepIndex, stepIndexSV, pendingStepSV, translateX, dotPosition]);
 
   /**
-   * Animate the row one step in `direction`, then commit the index change.
+   * Move one step in `direction` from where the user is heading, then commit.
    * Shared by the gesture and the Previous/Next buttons so both produce the
-   * identical transition.
+   * identical transition. The dots start moving at the same moment, so they
+   * keep in step with the swipe.
+   *
+   * The row only holds the rendered step and its two neighbors. A target one
+   * pane away (or back on the rendered step, when a slide is reversed) slides
+   * there from wherever the row is; a target two panes away, from a second tap
+   * before the first slide was committed, can't be slid to, so it is committed
+   * at once.
    */
   const slideTo = useCallback(
     (direction: 1 | -1) => {
       'worklet';
-      translateX.value = withTiming(
-        -direction * widthSV.value,
-        { duration: SLIDE_DURATION_MS, easing: Easing.out(Easing.cubic) },
-        (finished) => {
-          if (finished) runOnJS(goToStep)(direction);
-        },
-      );
+      const from = pendingStepSV.value;
+      const target = Math.min(Math.max(from + direction, 0), lastIndexSV.value);
+      if (target === from) return;
+      pendingStepSV.value = target;
+      dotPosition.value = reduceMotion
+        ? target
+        : withTiming(target, { duration: DOT_DURATION_MS, easing: Easing.out(Easing.cubic) });
+      const offset = target - stepIndexSV.value;
+      if (offset >= -1 && offset <= 1) {
+        translateX.value = withTiming(
+          -offset * widthSV.value,
+          { duration: SLIDE_DURATION_MS, easing: Easing.out(Easing.cubic) },
+          (finished) => {
+            if (finished && offset !== 0) runOnJS(commitStep)();
+          },
+        );
+      } else {
+        cancelAnimation(translateX);
+        translateX.value = -Math.sign(offset) * widthSV.value;
+        runOnJS(commitStep)();
+      }
     },
-    [translateX, widthSV, goToStep],
+    [translateX, widthSV, commitStep, stepIndexSV, pendingStepSV, lastIndexSV, dotPosition, reduceMotion],
   );
 
   const swipeGesture = useMemo(
@@ -253,12 +261,14 @@ export function CookModeView({
         // Only claim the gesture after a deliberate horizontal move; fail on
         // vertical movement so the ScrollView keeps long step text scrollable.
         // Activation needs 16px of horizontal travel, so a stationary tap on a
-        // timer chip is never captured — the chip's Pressable still fires.
+        // timer token is never captured — the token's Pressable still fires.
         .activeOffsetX([-16, 16])
         .failOffsetY([-12, 12])
         .onUpdate((e) => {
-          const atFirst = stepIndexSV.value === 0;
-          const atLast = stepIndexSV.value === lastIndexSV.value;
+          // Edges are judged from the step the user is heading to, the same
+          // one slideTo clamps on, so the two always agree.
+          const atFirst = pendingStepSV.value === 0;
+          const atLast = pendingStepSV.value === lastIndexSV.value;
           const dx = e.translationX;
           // Damp drags that would move past either end — there is no pane to
           // reveal, so the row rubber-bands instead of tracking the finger.
@@ -266,8 +276,10 @@ export function CookModeView({
           translateX.value = pastEdge ? dx * EDGE_RESISTANCE : dx;
         })
         .onEnd((e) => {
-          const atFirst = stepIndexSV.value === 0;
-          const atLast = stepIndexSV.value === lastIndexSV.value;
+          // Edges are judged from the step the user is heading to, the same
+          // one slideTo clamps on, so the two always agree.
+          const atFirst = pendingStepSV.value === 0;
+          const atLast = pendingStepSV.value === lastIndexSV.value;
           const dx = e.translationX;
           const vx = e.velocityX;
           const commitDistance = widthSV.value * SWIPE_COMMIT_FRACTION;
@@ -282,28 +294,107 @@ export function CookModeView({
           } else if (swipedRight && !atFirst) {
             slideTo(-1);
           } else {
-            // Not committed (or blocked at an edge) — settle back to center.
-            translateX.value = withSpring(0, { damping: 20, stiffness: 200 });
+            // Not committed (or blocked at an edge): settle on the step the
+            // user is heading to. That is the rendered step unless the drag
+            // interrupted a slide, in which case the row settles on the
+            // incoming pane and commits it, so the content, counter and dots
+            // always agree.
+            const pending = pendingStepSV.value;
+            // The row holds one neighbor each side, so never travel further.
+            const offset = Math.max(-1, Math.min(1, pending - stepIndexSV.value));
+            dotPosition.value = reduceMotion
+              ? pending
+              : withTiming(pending, { duration: DOT_DURATION_MS, easing: Easing.out(Easing.cubic) });
+            translateX.value = withSpring(
+              -offset * widthSV.value,
+              { damping: 20, stiffness: 200 },
+              (finished) => {
+                if (finished && offset !== 0) runOnJS(commitStep)();
+              },
+            );
           }
         }),
-    [stepIndexSV, lastIndexSV, widthSV, translateX, slideTo],
+    [stepIndexSV, pendingStepSV, lastIndexSV, widthSV, translateX, dotPosition, reduceMotion, slideTo, commitStep],
   );
 
   const rowStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
 
+  // ── Theme change: Cream ↔ Ink crossfade and the sun/moon swap ─────────
+  // A cover in the old background color fades out over the new theme, and
+  // the toggle's new icon turns in. pointerEvents none: nothing is blocked.
+  const previousTheme = useRef(theme);
+  const [fadeFrom, setFadeFrom] = useState<string | null>(null);
+  const fadeOpacity = useSharedValue(0);
+  const iconIn = useSharedValue(1);
+  useLayoutEffect(() => {
+    if (previousTheme.current === theme) return;
+    const from = cookPalettes[previousTheme.current].background;
+    previousTheme.current = theme;
+    if (reduceMotion) return;
+    setFadeFrom(from);
+    fadeOpacity.value = 1;
+    fadeOpacity.value = withTiming(0, { duration: THEME_FADE_MS, easing: Easing.out(Easing.quad) });
+    iconIn.value = 0;
+    iconIn.value = withTiming(1, { duration: THEME_FADE_MS, easing: Easing.out(Easing.quad) });
+  }, [theme, reduceMotion, fadeOpacity, iconIn]);
+
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fadeOpacity.value }));
+  const iconStyle = useAnimatedStyle(() => ({
+    opacity: iconIn.value,
+    transform: [{ rotate: `${(1 - iconIn.value) * -45}deg` }],
+  }));
+
+  /**
+   * What the Next button read when the finger went down: true if it read
+   * "Finish". A tap that lands mid-slide completes the slide at touch-down
+   * (see completeMotion), and on the second-to-last step that turns the button
+   * into Finish before the finger lifts. Finishing stays a deliberate tap on a
+   * button that already read Finish, so that press only lands on the last step.
+   * Set in onPressIn, which fires at touch-down before any re-render, and
+   * cleared when the press is handled.
+   */
+  const nextPressStartedOnLast = useRef<boolean | null>(null);
+
+  /**
+   * Any touch finishes the motion in progress, so an animation never stands
+   * between the user and the screen: a slide in flight lands on its step and
+   * is committed, the crossfade and icon swap jump to their end, and the dots
+   * to their target. The tap's own action (Next, Previous, a drag) then works
+   * from there. The finished-timer ring is a loop, stopped by tapping the
+   * timer.
+   */
+  const completeMotion = useCallback(() => {
+    cancelAnimation(fadeOpacity);
+    fadeOpacity.value = 0;
+    cancelAnimation(iconIn);
+    iconIn.value = 1;
+    const pending = pendingStepSV.value;
+    // Clamped to the one rendered neighbor each side; a target two away is
+    // already being committed and the layout effect recenters the row.
+    const offset = Math.max(-1, Math.min(1, pending - stepIndexSV.value));
+    cancelAnimation(translateX);
+    translateX.value = -offset * widthSV.value;
+    if (offset !== 0) commitStep();
+    cancelAnimation(dotPosition);
+    dotPosition.value = pending;
+  }, [fadeOpacity, iconIn, pendingStepSV, stepIndexSV, translateX, widthSV, commitStep, dotPosition]);
+
   if (loading || !recipe) {
-    return <View style={[styles.root, { backgroundColor: tc.background }]} />;
+    return <View style={[styles.root, { backgroundColor: palette.background }]} />;
   }
 
   const steps = recipe.steps;
-  const currentStep = steps[stepIndex];
-  const nextStep = steps[stepIndex + 1];
   const isFirstStep = stepIndex === 0;
   const isLastStep = stepIndex === steps.length - 1;
+  const showDots = steps.length <= MAX_DOTS;
 
   const handleNext = async () => {
+    const startedOnLast = nextPressStartedOnLast.current ?? isLastStep;
+    nextPressStartedOnLast.current = null;
+    // This touch completed the slide onto the last step; it doesn't finish.
+    if (isLastStep && !startedOnLast) return;
     void Haptics.impactAsync(ImpactFeedbackStyle.Medium);
     if (isLastStep) {
       // Honor the "Show rating prompt after cooking" preference. When OFF,
@@ -320,7 +411,8 @@ export function CookModeView({
         // push, not replace: Cook Mode stays mounted under PostCook so its back
         // chevron / swipe-back returns here at the last step with timers, text
         // size, theme, and scale intact. Finishing PostCook resets to Home.
-        navigation.push('PostCook', { recipeId: recipe.id, cookId, scale, theme });
+        // Post-Cook is Cream whichever theme the cook used.
+        navigation.push('PostCook', { recipeId: recipe.id, cookId, scale, theme: 'light' });
       } else {
         try {
           await completeCook(cookId);
@@ -359,10 +451,9 @@ export function CookModeView({
   // they track `steps` without an extra effect; both are plain numbers.
   lastIndexSV.value = steps.length - 1;
 
-  // Cook Mode step-text scale (M/L/XL). Applies to the instruction text only —
-  // ingredient chips and timer pills keep their own sizes.
-  const textScale = COOK_TEXT_SCALE[textSize];
-  const paneTheme = tc.pane;
+  // Step text, chips and timer tokens all use this: the Aa size, scaled up
+  // (never down) by Dynamic Type.
+  const stepType = cookStepType(textSize, fontScale);
 
   // Timer taps cycle idle -> running -> cancel, and dismiss once completed.
   const handleTimerPress = (timerId: string, label: string, durationSeconds: number) => {
@@ -373,8 +464,8 @@ export function CookModeView({
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: tc.background }]}>
-      <StatusBar style={tc.statusBarStyle} />
+    <View style={[styles.root, { backgroundColor: palette.background }]} onTouchStart={completeMotion}>
+      <StatusBar style={palette.statusBar} />
 
       {/* ── Header: top row, progress dots, recipe label ──────────────── */}
       <View style={[styles.header, { paddingTop: insets.top + TOP_BELOW_INSET }]}>
@@ -386,45 +477,69 @@ export function CookModeView({
             hitSlop={{ top: 0, bottom: 0, left: 12, right: 12 }}
             style={({ pressed }) => [styles.exit, pressed && styles.pressed]}
           >
-            <Text role="body" color={tc.labelColor} style={styles.exitText} maxFontSizeMultiplier={1.3}>
+            <Text role="cookTopLabel" color={palette.label} maxFontSizeMultiplier={1.3}>
               Exit
             </Text>
           </Pressable>
           <View style={styles.topRowSpacer} />
-          <Text role="body" color={tc.labelColor} style={styles.counter} maxFontSizeMultiplier={1.3}>
-            {`Step ${stepIndex + 1} of ${steps.length}`}
-          </Text>
-          <IconButton
-            icon={SlidersHorizontal}
-            tint={tc.labelColor}
-            size="md"
-            onPress={showSettings}
-            accessibilityLabel="Cook settings"
-          />
+          <View style={styles.rightGroup}>
+            <Text role="cookCounter" color={palette.label} maxFontSizeMultiplier={1.3}>
+              {`Step ${stepIndex + 1} of ${steps.length}`}
+            </Text>
+            <Pressable
+              onPress={onCycleTextSize}
+              accessibilityRole="button"
+              accessibilityLabel={`Text size, ${COOK_TEXT_SIZE_NAMES[textSize]}. Double tap to change.`}
+              hitSlop={2}
+              style={({ pressed }) => [
+                styles.circleButton,
+                { backgroundColor: palette.control.background },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text role="cookTextSizeButton" color={palette.control.text} maxFontSizeMultiplier={1.2}>
+                Aa
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onToggleTheme?.()}
+              accessibilityRole="button"
+              accessibilityLabel={theme === 'dark' ? 'Switch to light' : 'Switch to dark'}
+              hitSlop={2}
+              style={({ pressed }) => [
+                styles.circleButton,
+                { backgroundColor: palette.control.background },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Animated.View style={iconStyle}>
+                {theme === 'dark' ? (
+                  <Sun size={18} strokeWidth={1.5} color={palette.control.icon} />
+                ) : (
+                  <Moon size={18} strokeWidth={1.5} color={palette.control.icon} />
+                )}
+              </Animated.View>
+            </Pressable>
+          </View>
         </View>
 
-        {/* Progress dots. Hidden from VoiceOver: the counter says the same. */}
+        {/* Progress dots. Hidden from VoiceOver (the counter says the same),
+            and not drawn past 20 steps; the space stays so nothing shifts. */}
         <View
           style={styles.dots}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          {steps.map((_, i) => (
-            <View
-              key={i}
-              style={[
-                styles.dot,
-                i === stepIndex
-                  ? { width: 24, backgroundColor: colors[tc.accentColor] }
-                  : { width: 8, backgroundColor: i < stepIndex ? tc.dotDone : tc.dotUpcoming },
-              ]}
-            />
-          ))}
+          {showDots
+            ? steps.map((_, i) => (
+                <ProgressDot key={i} index={i} position={dotPosition} palette={palette} />
+              ))
+            : null}
         </View>
 
         <Text
-          role="sectionLabel"
-          color={tc.accentColor}
+          role="cookRecipeLabel"
+          color={palette.accent}
           style={styles.recipeLabel}
           numberOfLines={2}
           maxFontSizeMultiplier={1.4}
@@ -466,8 +581,11 @@ export function CookModeView({
                   <CookStepPane
                     step={paneStep}
                     nextStep={steps[paneIndex + 1]}
-                    theme={paneTheme}
-                    textScale={textScale}
+                    palette={palette}
+                    stepType={stepType}
+                    // Neighbor panes are off screen: their finished-timer rings
+                    // don't pulse until the pane is the current step.
+                    reduceMotion={reduceMotion || offset !== 0}
                     timers={timers}
                     onTimerPress={handleTimerPress}
                     system={system}
@@ -481,7 +599,8 @@ export function CookModeView({
       </View>
 
       {/* ── Controls ─────────────────────────────────────────────────── */}
-      <View style={[styles.controls, { paddingBottom: insets.bottom + 4 }]}>
+      {/* At least 16 from the bottom, so home-button phones aren't flush. */}
+      <View style={[styles.controls, { paddingBottom: Math.max(insets.bottom + 4, 16) }]}>
         <Pressable
           onPress={handlePrev}
           disabled={isFirstStep}
@@ -490,25 +609,40 @@ export function CookModeView({
           accessibilityState={{ disabled: isFirstStep }}
           style={({ pressed }) => [
             styles.prev,
-            { borderColor: tc.prevBorder },
+            { borderColor: palette.previous.border },
             isFirstStep && styles.disabled,
             pressed && styles.pressed,
           ]}
         >
-          <ChevronLeft size={24} strokeWidth={1.5} color={tc.prevIcon} />
+          <ChevronLeft size={24} strokeWidth={1.5} color={palette.previous.icon} />
         </Pressable>
         <Pressable
+          onPressIn={() => {
+            nextPressStartedOnLast.current = isLastStep;
+          }}
           onPress={handleNext}
           accessibilityRole="button"
           accessibilityLabel={isLastStep ? 'Finish' : 'Next step'}
-          style={({ pressed }) => [styles.next, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.next,
+            { backgroundColor: palette.next.background },
+            pressed && styles.pressed,
+          ]}
         >
-          <Text role="body" color="cream" style={styles.nextText} maxFontSizeMultiplier={1.3}>
+          <Text role="cookButton" color={palette.next.text} maxFontSizeMultiplier={1.3}>
             {isLastStep ? 'Finish' : 'Next'}
           </Text>
-          <ArrowRight size={20} strokeWidth={1.5} color={colors.cream} />
+          <ArrowRight size={20} strokeWidth={1.5} color={palette.next.icon} />
         </Pressable>
       </View>
+
+      {/* Theme crossfade cover (see above). Last, so it sits over everything. */}
+      {fadeFrom ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: fadeFrom }, fadeStyle]}
+        />
+      ) : null}
     </View>
   );
 }
@@ -530,25 +664,26 @@ const styles = StyleSheet.create({
     height: 44,
     justifyContent: 'center',
   },
-  exitText: {
-    fontFamily: 'Inter_600SemiBold',
-    fontWeight: '600',
-    fontSize: 16,
-    lineHeight: 20,
-  },
   topRowSpacer: {
     flex: 1,
   },
-  counter: {
-    fontFamily: 'Inter_600SemiBold',
-    fontWeight: '600',
-    fontSize: 14,
-    lineHeight: 18,
+  // Counter, Aa, theme toggle; the toggle's right edge is on the 24 margin.
+  rightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  circleButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dots: {
     marginTop: 14,
+    height: 8,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 6,
   },
   dot: {
@@ -557,9 +692,6 @@ const styles = StyleSheet.create({
   },
   recipeLabel: {
     marginTop: 36,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 12 * 0.16,
   },
   // ── Content ─────────────────────────────────────────────────────────
   contentWrap: {
@@ -595,17 +727,10 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 56,
     borderRadius: 28,
-    backgroundColor: colors.terracotta,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-  },
-  nextText: {
-    fontFamily: 'Inter_600SemiBold',
-    fontWeight: '600',
-    fontSize: 17,
-    lineHeight: 22,
   },
   disabled: {
     opacity: 0.35,

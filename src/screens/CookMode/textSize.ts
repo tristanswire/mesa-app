@@ -1,74 +1,43 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  DEFAULT_COOK_TEXT_SIZE,
+  parseStoredCookTextSize,
+  type CookTextSize,
+} from '../../lib/cookTextSize';
 
-// Cook Mode's in-app step-text scale. Separate from iOS Dynamic Type (which
-// stays enabled app-wide) — this is an additional Cook-Mode-only override on the
-// step INSTRUCTION text. Ingredient and timer chips do NOT scale with it.
-export type CookTextSize = 'M' | 'L' | 'XL';
+// Cook Mode's step-text size (the Aa button). The rules (sizes, the M/L/XL
+// migration, Dynamic Type, chip fitting) live in lib/cookTextSize and are
+// tested there; this file only persists the choice. Separate from iOS Dynamic
+// Type, which stays enabled app-wide and scales up from the chosen size.
+export {
+  COOK_TEXT_SIZE_NAMES,
+  cookStepType,
+  nextCookTextSize,
+  type CookStepType,
+  type CookTextSize,
+} from '../../lib/cookTextSize';
 
-export const COOK_TEXT_SIZE_ORDER: CookTextSize[] = ['M', 'L', 'XL'];
-
-export const COOK_TEXT_SIZE_LABELS: Record<CookTextSize, string> = {
-  M: 'Medium',
-  L: 'Large',
-  XL: 'Extra Large',
-};
-
-export type CookTextScale = {
-  fontSize: number;
-  lineHeight: number;
-  letterSpacing: number;
-  columnGap: number;
-};
-
-/** Step text at the default size (M): 28/600, line-height 1.34, tracking -0.02em. */
-export const COOK_STEP_BASE_SIZE = 28;
-const LINE_HEIGHT_RATIO = 1.34;
-const TRACKING_EM = -0.02;
-
-function stepScale(fontSize: number, columnGap: number): CookTextScale {
-  return {
-    fontSize,
-    lineHeight: Math.round(fontSize * LINE_HEIGHT_RATIO),
-    letterSpacing: fontSize * TRACKING_EM,
-    columnGap,
-  };
-}
-
-// M is the 28pt default. L / XL step up 6pt each from it, as the old 20pt scale
-// did, with the same line-height ratio and tracking. columnGap (the inter-word
-// space in the flex-wrap layout) is about a quarter em.
-export const COOK_TEXT_SCALE: Record<CookTextSize, CookTextScale> = {
-  M: stepScale(COOK_STEP_BASE_SIZE, 7),
-  L: stepScale(COOK_STEP_BASE_SIZE + 6, 8),
-  XL: stepScale(COOK_STEP_BASE_SIZE + 12, 10),
-};
-
-// Bounds how far Dynamic Type can scale the (already slider-scaled) step text,
-// so XL + max accessibility setting can't compound into a layout-breaking size.
-// The step content lives in a ScrollView, so anything past this just scrolls.
-export const COOK_TEXT_MAX_FONT_MULTIPLIER = 1.4;
-
+// Same key as the old M/L/XL setting, so an existing choice carries over.
 const STORAGE_KEY = 'mesa.cookmode.textSize';
 
-function isCookTextSize(value: unknown): value is CookTextSize {
-  return value === 'M' || value === 'L' || value === 'XL';
-}
-
-// Persisted locally so a user who needs XL gets it every session. Defaults to M
-// on any read failure or first run.
+// Persisted locally so a user who needs a larger size gets it every session.
+// An old "M" / "L" / "XL" is read as 24 / 28 / 32 and rewritten in the new
+// form. Defaults to 24 on any read failure or first run.
 export async function loadCookTextSize(): Promise<CookTextSize> {
   try {
     const stored = await AsyncStorage.getItem(STORAGE_KEY);
-    return isCookTextSize(stored) ? stored : 'M';
+    const { size, migrated } = parseStoredCookTextSize(stored);
+    if (migrated) void saveCookTextSize(size);
+    return size;
   } catch (e) {
     console.error('[cookmode] failed to load text size', e);
-    return 'M';
+    return DEFAULT_COOK_TEXT_SIZE;
   }
 }
 
 export async function saveCookTextSize(size: CookTextSize): Promise<void> {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, size);
+    await AsyncStorage.setItem(STORAGE_KEY, String(size));
   } catch (e) {
     console.error('[cookmode] failed to save text size', e);
   }

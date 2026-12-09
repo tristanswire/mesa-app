@@ -1,87 +1,126 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
+import { fitChip, type CookStepType } from '../../lib/cookTextSize';
 import { splitLeadingAmount } from '../../lib/units';
-import type { ColorToken } from '../../theme';
-import { COOK_STEP_BASE_SIZE, COOK_TEXT_MAX_FONT_MULTIPLIER } from './textSize';
+import type { CookPalette } from '../../theme';
 
-export type CookChipColors = {
-  background: string;
-  amount: ColorToken;
-  name: ColorToken;
-};
-
-type Props = {
+export type CookIngredientChipProps = {
   /** The already scaled and converted display string ("30 ml olive oil"). */
   label: string;
-  colors: CookChipColors;
+  colors: CookPalette['chip'];
+  /** The step text's type: the chip matches it. */
+  type: CookStepType;
+  /** Width of the step's text column; 0 until it has been laid out. */
+  availableWidth: number;
 };
 
-// The chip keeps the default step size (28) whatever the M/L/XL setting, as the
-// chips always have: only the instruction text follows the text-size setting.
-const CHIP_LINE_HEIGHT = 34;
-// Rows of step text are 38 tall at M (28 × 1.34); 34 + 2 × 2 keeps a chip row
-// the same height and leaves a gap between chips on consecutive lines.
-const CHIP_MARGIN_V = 2;
+const PAD_H = 8;
+// The chip's text line is 4 shorter than the step's and the chip has 2 above
+// and below, so a chip row is exactly a step-text row and chips on
+// consecutive lines don't touch.
+const MARGIN_V = 2;
 
 /**
- * An ingredient inside a Cook Mode step sentence: a tinted chip, amount in the
- * accent color at 700, name at the step weight. One flex item in the step's
- * wrapping row, so it moves to the next line whole and never breaks across
- * lines. A chip wider than the whole line (common at 28pt: "1 1/2 cups
- * all-purpose flour", or anything at large Dynamic Type) stays on one line
- * and shrinks its text to fit, rather than wrapping or clipping. Chips that
- * fit keep the full size. There is no useful floor: iOS's new-architecture
- * text layout ignores minimumFontScale and allows down to 4pt. The importer
- * keeps chip text to about 25 characters, which shrinks to about 23pt at most.
+ * An ingredient inside a Cook Mode step sentence: a tinted chip, amount at 600
+ * in the accent color, name at the step weight. One flex item in the step's
+ * wrapping row, so it moves to the next line whole and doesn't break across
+ * lines.
+ *
+ * A chip wider than the line shrinks to fit, to 85% of the step size at most;
+ * past that it stays at 85% and its text wraps inside the chip (lib/cookTextSize
+ * `fitChip`). iOS's own shrink-to-fit can't do this (it ignores a minimum scale
+ * on the new architecture), so the chip measures its one-line width with a
+ * hidden copy and picks its size itself. It stays invisible for the frame that
+ * takes, so it never shows at the wrong size.
  */
-export function CookIngredientChip({ label, colors }: Props) {
+export function CookIngredientChip({ label, colors, type, availableWidth }: CookIngredientChipProps) {
   const { amount, name } = splitLeadingAmount(label);
+  const measureKey = `${label}|${type.fontSize}|${type.letterSpacing}`;
+  const [measured, setMeasured] = useState<{ key: string; width: number } | null>(null);
+  const naturalWidth = measured?.key === measureKey ? measured.width : null;
+  const ready = label === '' || (naturalWidth !== null && availableWidth > 0);
+
+  const fit = fitChip(naturalWidth ?? 0, availableWidth - PAD_H * 2);
+  const fontSize = Math.round(type.fontSize * fit.scale * 10) / 10;
+  const sized = {
+    fontSize,
+    lineHeight: Math.round(fontSize * 1.5) - MARGIN_V * 2,
+    letterSpacing: Math.round(type.letterSpacing * fit.scale * 100) / 100,
+  };
+  const fullSize = {
+    fontSize: type.fontSize,
+    lineHeight: type.lineHeight - MARGIN_V * 2,
+    letterSpacing: type.letterSpacing,
+  };
+
+  const spans = (size: typeof sized) => (
+    <>
+      {amount ? (
+        <Text role="cookChipAmount" color={colors.amount} style={size} allowFontScaling={false}>
+          {name ? `${amount} ` : amount}
+        </Text>
+      ) : null}
+      {name}
+    </>
+  );
+
   return (
-    <View style={[styles.chip, { backgroundColor: colors.background }]}>
+    <View style={[styles.chip, { backgroundColor: colors.background }, !ready && styles.hidden]}>
       <Text
-        role="cookModeBody"
+        role="cookStep"
         color={colors.name}
-        style={styles.name}
-        maxFontSizeMultiplier={COOK_TEXT_MAX_FONT_MULTIPLIER}
-        numberOfLines={1}
-        adjustsFontSizeToFit
+        style={sized}
+        allowFontScaling={false}
+        numberOfLines={fit.mode === 'wraps' ? undefined : 1}
       >
-        {amount ? (
-          <Text role="cookModeBody" color={colors.amount} style={styles.amount}>
-            {name ? `${amount} ` : amount}
-          </Text>
-        ) : null}
-        {name}
+        {spans(sized)}
       </Text>
+
+      {/* One-line, full-size copy, laid out wide so it never wraps: its line
+          width is the chip's natural width. Only rendered until measured. */}
+      {label !== '' && naturalWidth === null ? (
+        <View
+          style={styles.measure}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Text
+            role="cookStep"
+            color={colors.name}
+            style={fullSize}
+            allowFontScaling={false}
+            numberOfLines={1}
+            onTextLayout={(e) => {
+              const width = Math.max(0, ...e.nativeEvent.lines.map((line) => line.width));
+              setMeasured({ key: measureKey, width });
+            }}
+          >
+            {spans(fullSize)}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
 
-// The Text primitive applies its role's size to nested spans too, so both
-// spans carry the full type spec.
-const chipType = {
-  fontSize: COOK_STEP_BASE_SIZE,
-  lineHeight: CHIP_LINE_HEIGHT,
-  letterSpacing: COOK_STEP_BASE_SIZE * -0.02,
-} as const;
-
 const styles = StyleSheet.create({
   chip: {
     borderRadius: 10,
-    paddingHorizontal: 8,
-    marginVertical: CHIP_MARGIN_V,
+    paddingHorizontal: PAD_H,
+    marginVertical: MARGIN_V,
     maxWidth: '100%',
     flexShrink: 1,
   },
-  name: {
-    ...chipType,
-    fontFamily: 'Inter_600SemiBold',
-    fontWeight: '600',
+  hidden: {
+    opacity: 0,
   },
-  amount: {
-    ...chipType,
-    fontFamily: 'Inter_700Bold',
-    fontWeight: '700',
+  measure: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 4000,
+    opacity: 0,
   },
 });
