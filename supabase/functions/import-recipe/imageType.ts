@@ -1,9 +1,8 @@
 /**
- * Image type allowlist for recipe images we store in the public bucket.
+ * Image type allowlist for recipe images returned to the app.
  *
  * Only raster formats the app renders are accepted. SVG in particular is
- * refused: served from our Storage origin it is an active document, not a
- * picture. The Content-Type header is attacker-controlled, so the bytes must
+ * refused: it is an active document, not a picture. The Content-Type header is attacker-controlled, so the bytes must
  * also start with the format's signature, and the stored type comes from the
  * bytes, not the header.
  */

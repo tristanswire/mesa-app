@@ -273,7 +273,9 @@ export async function deleteRecipe(recipeId: string): Promise<void> {
   });
 
   // Cascade doesn't reach the filesystem — without this the JPEG outlives the
-  // recipe forever, invisible to the user and to any cleanup path.
+  // recipe forever, invisible to the user and to any cleanup path. Every local
+  // picture is covered, whatever its source: a photo the user added, a link
+  // import's picture, or one moved from the old Storage bucket.
   deleteRecipePhotoFile(localPhoto);
   // Saved ingredient and prep checks live in local storage, outside the
   // cascade; drop them too.

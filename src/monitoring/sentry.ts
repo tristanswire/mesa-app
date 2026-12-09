@@ -18,7 +18,26 @@ const NATIVE_PRIVACY_OPTIONS = {
 };
 
 /**
- * Crash and performance reporting. Call once, before the first render.
+ * Performance monitoring is off: no traces, spans, app-start, frame, stall or
+ * time-to-display data, and no profiling. The SDK adds these integrations
+ * whenever tracesSampleRate is a number, even 0, so they are filtered out by
+ * name as well as switched off (names from @sentry/react-native 7.2.0; re-check
+ * on upgrade). Error and crash reporting are unaffected.
+ */
+const TRACING_INTEGRATIONS = new Set([
+  'AppRegistry',
+  'AppStart',
+  'HermesProfiling',
+  'NativeFrames',
+  'ReactNativeTracing',
+  'StallTracking',
+  'TimeToDisplay',
+  'UserInteraction',
+]);
+
+/**
+ * Crash and error reporting (performance tracing is off). Call once, before
+ * the first render.
  *
  * Off unless this is a release build AND `EXPO_PUBLIC_SENTRY_DSN` was baked in,
  * so dev builds, simulators running Metro and any build without a DSN never
@@ -56,7 +75,12 @@ export function initSentry(): void {
     environment: profile ?? (__DEV__ ? 'development' : 'unknown'),
     release: build?.release,
     dist: build?.dist,
-    tracesSampleRate: 0.1,
+    tracesSampleRate: 0,
+    enableAutoPerformanceTracing: false,
+    enableAppStartTracking: false,
+    enableNativeFramesTracking: false,
+    enableStallTracking: false,
+    integrations: (defaults) => defaults.filter((integration) => !TRACING_INTEGRATIONS.has(integration.name)),
     // No user email or IP: the SDK neither attaches them nor asks Sentry to
     // infer the IP. scrubEvent drops `user` from JS events; native crash
     // reports and sessions still carry the SDK's random install id.

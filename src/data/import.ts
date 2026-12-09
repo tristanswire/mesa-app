@@ -7,6 +7,10 @@ import type { ImportResponse, ParsedRecipe } from '../supabase/sharedTypes';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { serverErrorMessage } from '../lib/importErrors';
 import { sourceUrlKey } from '../lib/sourceUrl';
+import { isBucketImageUrl } from '../lib/imageMove';
+import { deleteRecipePhotoFile } from '../lib/recipePhoto';
+import { markImageMovePending, moveBucketImagesInBackground } from './imageMove';
+import { saveRecipeImageFromBase64 } from './recipeImages';
 import { normalizeCategory } from './recipes';
 import { getCurrentUserId } from './user';
 
@@ -48,8 +52,8 @@ async function readServerErrorMessage(error: FunctionsHttpError): Promise<string
  * DB write are identical, so a fix in one mode is a fix in all three.
  *
  * `sourceUrl` is null for photo and manual imports — there is no originating
- * page. Those recipes also come back with `imageUrl: null`, which the recipe
- * card and detail views already render via the existing tinted placeholder.
+ * page. Those recipes come back with no picture, which the recipe card and
+ * detail views render via the existing tinted placeholder.
  */
 async function runImport(payload: ImportPayload, sourceUrl: string | null): Promise<ImportResult> {
   try {
@@ -89,6 +93,7 @@ async function runImport(payload: ImportPayload, sourceUrl: string | null): Prom
     }
 
     const recipeId = await saveRecipeToLocalDB(data.recipe, sourceUrl);
+    await attachRecipeImage(recipeId, data.recipe);
     return { success: true, recipeId };
   } catch (e) {
     console.error('[import] unexpected error', e);
@@ -154,7 +159,9 @@ async function saveRecipeToLocalDB(
     category: normalizeCategory(parsed.category),
     tintKey,
     sourceUrl,
-    imageUrl: parsed.imageUrl,
+    // The picture is attached after the rows exist (attachRecipeImage), so a
+    // failed insert can't leave an orphaned file behind.
+    imageUrl: null,
   });
 
   for (let i = 0; i < parsed.ingredients.length; i++) {
@@ -218,6 +225,45 @@ async function saveRecipeToLocalDB(
   }
 
   return recipeId;
+}
+
+/**
+ * Keep the import's picture on the phone.
+ *
+ * - Current server: the picture arrives as base64. It is re-encoded (≤1600 px
+ *   JPEG, no metadata), saved in Documents/recipe-photos/ and the row points at
+ *   that file.
+ * - Server deployed before that change: it sends a Storage bucket URL. That URL
+ *   is stored as before and moved to the phone in the background
+ *   (data/imageMove.ts), so the app and function can deploy in either order.
+ *
+ * Best effort: the recipe is already saved, and a picture that fails to save
+ * leaves the placeholder, as a failed download always has.
+ */
+async function attachRecipeImage(recipeId: string, parsed: ParsedRecipe): Promise<void> {
+  try {
+    let imageUrl: string | null = null;
+    if (parsed.imageBase64) {
+      imageUrl = await saveRecipeImageFromBase64(recipeId, parsed.imageBase64, parsed.imageMediaType);
+    } else if (parsed.imageUrl) {
+      imageUrl = parsed.imageUrl;
+    }
+    if (!imageUrl) return;
+
+    try {
+      await db.update(recipes).set({ imageUrl }).where(eq(recipes.id, recipeId));
+    } catch (e) {
+      deleteRecipePhotoFile(imageUrl);
+      throw e;
+    }
+
+    if (isBucketImageUrl(imageUrl)) {
+      await markImageMovePending();
+      moveBucketImagesInBackground();
+    }
+  } catch (e) {
+    console.error('[import] could not keep the recipe image', e instanceof Error ? e.name : typeof e);
+  }
 }
 
 function pickTint(seed: string): 'terracotta' | 'olive' {

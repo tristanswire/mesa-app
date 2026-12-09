@@ -7,6 +7,7 @@ import {
   SizeLimitError,
   UnsafeUrlError,
 } from './net.ts';
+import { errorFields, hostOf, log } from './log.ts';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -39,26 +40,32 @@ export async function downloadImage(
 
     if (!response.ok) {
       await response.body?.cancel();
-      console.error('[image] non-OK response:', response.status, url);
+      log.warn('image download: non-OK response', { status: response.status, host: hostOf(url) });
       return null;
     }
     if (declaredLengthExceeds(response.headers, MAX_IMAGE_BYTES)) {
       await response.body?.cancel();
-      console.error('[image] declared length over limit:', response.headers.get('content-length'), url);
+      log.warn('image download: declared length over limit', {
+        bytes: Number(response.headers.get('content-length')),
+        host: hostOf(url),
+      });
       return null;
     }
 
     const { bytes } = await readCapped(response.body, MAX_IMAGE_BYTES, 'reject');
     const type = validateImage(response.headers.get('content-type'), bytes);
     if (!type) {
-      console.error('[image] rejected type:', response.headers.get('content-type'), url);
+      log.warn('image download: rejected type', {
+        type: response.headers.get('content-type'),
+        host: hostOf(url),
+      });
       return null;
     }
     return { bytes, type };
   } catch (e) {
-    if (e instanceof UnsafeUrlError) console.error('[image] blocked:', e.message, sourceUrl);
-    else if (e instanceof SizeLimitError) console.error('[image] too large (stopped streaming):', sourceUrl);
-    else console.error('[image] download failed:', e);
+    if (e instanceof UnsafeUrlError) log.warn('image download: blocked', { host: hostOf(sourceUrl) });
+    else if (e instanceof SizeLimitError) log.warn('image download: too large, stopped streaming', { host: hostOf(sourceUrl) });
+    else log.warn('image download failed', { host: hostOf(sourceUrl), ...errorFields(e) });
     return null;
   } finally {
     clearTimeout(timer);

@@ -13,6 +13,7 @@ import { Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
+import { moveBucketImagesInBackground } from './src/data/imageMove';
 import { sweepOrphanRecipePhotos } from './src/data/recipes';
 import { ensureGuestUser } from './src/data/user';
 import { useDatabaseMigrations } from './src/db/migrate';
@@ -44,14 +45,16 @@ function AppContent() {
     })();
   }, [migrationsReady]);
 
-  // Reclaim photos whose recipe is gone. Fire-and-forget and once per launch —
-  // `userReady` only ever flips false → true — since nothing on screen waits
-  // on it and a failure is purely cosmetic.
+  // Reclaim photos whose recipe is gone, then move any recipe pictures still
+  // in the old Storage bucket onto the phone (data/imageMove.ts). Fire-and-
+  // forget and once per launch — `userReady` only ever flips false → true —
+  // since nothing on screen waits on either. The move runs after the sweep so
+  // the sweep never sees a half-moved file.
   useEffect(() => {
     if (!userReady) return;
-    sweepOrphanRecipePhotos().catch((e) =>
-      console.error('[app] orphan photo sweep failed', e),
-    );
+    sweepOrphanRecipePhotos()
+      .catch((e) => console.error('[app] orphan photo sweep failed', e))
+      .finally(() => moveBucketImagesInBackground());
   }, [userReady]);
 
   if (migrationsError) {
@@ -94,4 +97,6 @@ function App() {
   );
 }
 
-export default Sentry.wrap(App);
+// The wrapper's touch boundary feeds (scrubbed) breadcrumbs to error reports;
+// its profiler is disabled, since performance tracing is off.
+export default Sentry.wrap(App, { profilerProps: { disabled: true } });

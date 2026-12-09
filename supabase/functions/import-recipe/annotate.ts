@@ -5,6 +5,7 @@ import { ANNOTATE_PROMPT } from './prompts.ts';
 import { extractJson } from './extractJson.ts';
 import { normalizeTags } from './tags.ts';
 import { mergeTools, normalizeTools } from './tools.ts';
+import { log } from './log.ts';
 
 type AnnotateResponse = {
   category?: string | null;
@@ -47,15 +48,17 @@ export async function annotateRecipe(
   const inputCost = (inputTokens / 1_000_000) * 1.0;
   const outputCost = (outputTokens / 1_000_000) * 5.0;
   const totalCost = inputCost + outputCost;
-  console.log(
-    `[import-recipe] annotate tokens: ${inputTokens} in / ${outputTokens} out · ` +
-      `cost: $${totalCost.toFixed(4)}`,
-  );
+  log.info('model call', {
+    mode: 'annotate',
+    tokensIn: inputTokens,
+    tokensOut: outputTokens,
+    costUsd: Number(totalCost.toFixed(4)),
+  });
 
   const text = message.content[0].type === 'text' ? message.content[0].text : '';
   const extracted = extractJson(text);
   if (!extracted) {
-    console.error('[import-recipe] annotate: could not extract JSON. Raw:', text.slice(0, 2000));
+    log.warn('annotate: no JSON in reply', { replyChars: text.length });
     return buildFallbackRecipe(partial);
   }
 
@@ -63,7 +66,10 @@ export async function annotateRecipe(
   try {
     parsed = JSON.parse(extracted);
   } catch (e) {
-    console.error('[import-recipe] annotate: JSON.parse failed.', e);
+    log.warn('annotate: reply JSON did not parse', {
+      replyChars: text.length,
+      error: e instanceof Error ? e.name : typeof e,
+    });
     return buildFallbackRecipe(partial);
   }
 
@@ -72,12 +78,10 @@ export async function annotateRecipe(
     !Array.isArray(parsed.steps) ||
     parsed.steps.length !== partial.plainSteps.length
   ) {
-    console.error(
-      '[import-recipe] annotate: step count mismatch. Expected',
-      partial.plainSteps.length,
-      'got',
-      parsed.steps?.length,
-    );
+    log.warn('annotate: step count mismatch', {
+      expected: partial.plainSteps.length,
+      got: Array.isArray(parsed.steps) ? parsed.steps.length : null,
+    });
     return buildFallbackRecipe(partial);
   }
 

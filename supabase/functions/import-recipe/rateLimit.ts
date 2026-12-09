@@ -43,6 +43,25 @@ export function windowStarts(now: Date): { minute: string; day: string } {
   };
 }
 
+/**
+ * How long import_usage rows are kept. Two days: comfortably longer than the
+ * 24-hour window the limits count over, and no longer than that needs.
+ */
+export const USAGE_RETENTION_MS = 2 * DAY_MS;
+
+/** Rows created before this instant are deleted by the prune after each insert. */
+export function usageRetentionCutoff(now: Date): string {
+  return new Date(now.getTime() - USAGE_RETENTION_MS).toISOString();
+}
+
+/**
+ * The prune as data: delete from import_usage where created_at < cutoff.
+ * usage.ts runs exactly this, so the tests pin the query without a database.
+ */
+export function usageCleanupQuery(now: Date): { table: 'import_usage'; column: 'created_at'; op: 'lt'; value: string } {
+  return { table: 'import_usage', column: 'created_at', op: 'lt', value: usageRetentionCutoff(now) };
+}
+
 export function evaluateRateLimit(
   counts: UsageCounts,
   limits: RateLimits = RATE_LIMITS,

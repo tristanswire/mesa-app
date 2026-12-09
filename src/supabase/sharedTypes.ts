@@ -13,7 +13,16 @@ export type ParsedRecipe = {
   // bucket. Normalized server-side; older responses may omit the field
   // entirely, so callers must tolerate undefined.
   tags?: string[];
+  /**
+   * A remote picture URL. Current servers always send null here and put the
+   * picture in imageBase64; a server deployed before that change sends its
+   * Storage URL, which the app stores and later moves to the phone
+   * (src/data/imageMove.ts). Either way the app ends up with a local file.
+   */
   imageUrl: string | null;
+  /** The recipe picture itself, base64-encoded; absent from older servers. */
+  imageBase64?: string | null;
+  imageMediaType?: 'image/jpeg' | 'image/png' | 'image/webp' | null;
   ingredients: ParsedIngredient[];
   steps: ParsedStep[];
   prepItems: ParsedPrepItem[];

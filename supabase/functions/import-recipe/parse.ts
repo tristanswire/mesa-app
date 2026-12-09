@@ -5,6 +5,7 @@ import { extractJson } from './extractJson.ts';
 import { stripParentheticals } from './text.ts';
 import { normalizeTags } from './tags.ts';
 import { normalizeTools } from './tools.ts';
+import { log } from './log.ts';
 
 const PARSE_FAILED = 'Could not parse the recipe from this page.';
 const PHOTO_PARSE_FAILED = "We couldn't read that photo. Try a clearer shot.";
@@ -56,7 +57,7 @@ async function parseWithRetry(
     if (result.kind === 'modelError') return { error: result.error };
     if (result.kind === 'unparseable') return { error: parseFailed };
 
-    console.error(`[import-recipe] ${label}: attempt ${attempt} failed validation`);
+    log.warn('parse: reply failed validation', { mode: label, attempt });
   }
 
   return { error: parseFailed };
@@ -96,7 +97,7 @@ export async function parseImageWithAI(
     PHOTO_PARSE_FAILED,
   );
 
-  return 'error' in result ? result : { ...result, imageUrl: null };
+  return 'error' in result ? result : { ...result, imageUrl: null, imageBase64: null, imageMediaType: null };
 }
 
 /** Manual/freeform text import. No source image, so imageUrl is always null. */
@@ -113,7 +114,7 @@ export async function parseTextWithAI(
     TEXT_PARSE_FAILED,
   );
 
-  return 'error' in result ? result : { ...result, imageUrl: null };
+  return 'error' in result ? result : { ...result, imageUrl: null, imageBase64: null, imageMediaType: null };
 }
 
 function isValidRecipe(parsed: unknown): parsed is ParsedRecipe {
@@ -146,15 +147,19 @@ async function runParse(
   const inputCost = (inputTokens / 1_000_000) * 1.0;
   const outputCost = (outputTokens / 1_000_000) * 5.0;
   const totalCost = inputCost + outputCost;
-  console.log(
-    `[import-recipe] ${label} tokens: ${inputTokens} in / ${outputTokens} out · ` +
-      `cost: $${totalCost.toFixed(4)}`,
-  );
+  log.info('model call', {
+    mode: label,
+    tokensIn: inputTokens,
+    tokensOut: outputTokens,
+    costUsd: Number(totalCost.toFixed(4)),
+  });
 
   const text = message.content[0].type === 'text' ? message.content[0].text : '';
   const extracted = extractJson(text);
   if (!extracted) {
-    console.error(`[import-recipe] ${label}: could not extract JSON. Raw:`, text.slice(0, 2000));
+    // The reply's length only: its text is recipe content from the user's
+    // page, photo or typed text.
+    log.warn('parse: no JSON in reply', { mode: label, replyChars: text.length });
     return { kind: 'unparseable' };
   }
 
@@ -162,7 +167,12 @@ async function runParse(
   try {
     parsed = JSON.parse(extracted);
   } catch (e) {
-    console.error(`[import-recipe] ${label}: JSON.parse failed.`, e);
+    // The error's class only: V8 quotes a snippet of the input in its message.
+    log.warn('parse: reply JSON did not parse', {
+      mode: label,
+      replyChars: text.length,
+      error: e instanceof Error ? e.name : typeof e,
+    });
     return { kind: 'unparseable' };
   }
 

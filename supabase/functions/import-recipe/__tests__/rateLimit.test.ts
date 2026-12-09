@@ -4,6 +4,9 @@ import {
   evaluateRateLimit,
   MINUTE_LIMIT_MESSAGE,
   RATE_LIMITS,
+  USAGE_RETENTION_MS,
+  usageCleanupQuery,
+  usageRetentionCutoff,
   windowStarts,
 } from '../rateLimit.ts';
 
@@ -71,4 +74,28 @@ Deno.test('windows are the trailing 60 seconds and 24 hours', () => {
     minute: '2026-11-30T11:59:00.000Z',
     day: '2026-11-29T12:00:00.000Z',
   });
+});
+
+// ── Retention ─────────────────────────────────────────────────────────────────
+
+Deno.test('usage rows are kept for 2 days', () => {
+  assertEquals(USAGE_RETENTION_MS, 2 * 24 * 60 * 60 * 1000);
+});
+
+Deno.test('the cleanup deletes rows created before now minus 2 days', () => {
+  const now = new Date('2026-12-09T12:00:00.000Z');
+  assertEquals(usageRetentionCutoff(now), '2026-12-07T12:00:00.000Z');
+  assertEquals(usageCleanupQuery(now), {
+    table: 'import_usage',
+    column: 'created_at',
+    op: 'lt',
+    value: '2026-12-07T12:00:00.000Z',
+  });
+});
+
+Deno.test('the cleanup never removes a row the 24-hour limit still counts', () => {
+  const now = new Date('2026-12-09T12:00:00.000Z');
+  const cutoff = new Date(usageCleanupQuery(now).value).getTime();
+  const dayWindowStart = new Date(windowStarts(now).day).getTime();
+  assert(cutoff < dayWindowStart);
 });

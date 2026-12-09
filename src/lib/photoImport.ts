@@ -1,6 +1,7 @@
 import { Alert, Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { File, Paths } from 'expo-file-system';
 
 /**
  * Longest edge of the uploaded image. Recipe text stays legible to the vision
@@ -25,8 +26,12 @@ export type PhotoResult =
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
-/** A processed JPEG on disk (cache dir). `base64` is populated only on request. */
-export type ProcessedPhoto = { uri: string; base64: string | null };
+/**
+ * A processed JPEG on disk (cache dir), plus the picker's own copy of the
+ * original, which the caller deletes once it is done. `base64` is populated
+ * only on request.
+ */
+export type ProcessedPhoto = { uri: string; base64: string | null; pickedUri: string };
 
 export type PhotoFileResult =
   | { status: 'ok'; uri: string }
@@ -99,7 +104,51 @@ async function processImage(
   });
 
   if (!saved.uri) return null;
-  return { uri: saved.uri, base64: saved.base64 ?? null };
+  return { uri: saved.uri, base64: saved.base64 ?? null, pickedUri: uri };
+}
+
+/**
+ * Re-encode any local image file (JPEG, PNG, WebP, HEIC) as a JPEG in the
+ * cache directory: longest side at most 1600, quality 0.8. Returns the new
+ * file's URI; the caller moves or deletes it.
+ *
+ * Every photo Mesa keeps or sends goes through ImageManipulator like this.
+ * The re-encode writes fresh pixels with no EXIF, so no GPS position, camera
+ * or timestamp metadata survives from the source.
+ */
+export async function reencodeImageFile(uri: string): Promise<string> {
+  const original = await ImageManipulator.manipulate(uri).renderAsync();
+  let image = original;
+  try {
+    if (Math.max(original.width, original.height) > MAX_EDGE_PX) {
+      image = await ImageManipulator.manipulate(original)
+        .resize(original.width >= original.height ? { width: MAX_EDGE_PX } : { height: MAX_EDGE_PX })
+        .renderAsync();
+    }
+    const saved = await image.saveAsync({ compress: JPEG_QUALITY, format: SaveFormat.JPEG });
+    if (!saved.uri) throw new Error('re-encode produced no file');
+    return saved.uri;
+  } finally {
+    if (image !== original) image.release();
+    original.release();
+  }
+}
+
+/**
+ * Delete a file Mesa wrote into the cache directory: a picker copy, a
+ * shrunken import JPEG, a downloaded or decoded picture. Anything outside the
+ * cache directory is left alone (a library photo the picker handed over in
+ * place, a saved recipe photo). Never throws.
+ */
+export function deleteCachedFile(uri: string | null | undefined): void {
+  if (!uri) return;
+  try {
+    if (!uri.startsWith(Paths.cache.uri)) return;
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch (e) {
+    console.error('[photoImport] failed to delete cached file', e);
+  }
 }
 
 /**
@@ -134,7 +183,14 @@ async function pickAndProcess(
     return { status: 'error', message: "We couldn't read that photo. Try taking it again." };
   }
 
-  const photo = await processImage(asset.uri, asset.width, asset.height, wantBase64);
+  let photo: ProcessedPhoto | null = null;
+  try {
+    photo = await processImage(asset.uri, asset.width, asset.height, wantBase64);
+  } finally {
+    // The picker's copy is the full-size original, metadata and all. Only the
+    // processed JPEG is used from here on.
+    if (!photo) deleteCachedFile(asset.uri);
+  }
   if (!photo) {
     return { status: 'error', message: "We couldn't process that photo. Try another one." };
   }
@@ -155,6 +211,12 @@ export async function captureRecipePhoto(source: PhotoSource): Promise<PhotoResu
   try {
     const result = await pickAndProcess(source, true);
     if (result.status !== 'ok') return result;
+
+    // The photo now lives in memory as base64, which is all the import sends.
+    // Delete both files now, so nothing is left behind whether the import
+    // then succeeds, fails or is cancelled.
+    deleteCachedFile(result.photo.uri);
+    deleteCachedFile(result.photo.pickedUri);
 
     const base64 = result.photo.base64;
     if (!base64) {
@@ -184,6 +246,9 @@ export async function captureRecipePhotoFile(source: PhotoSource): Promise<Photo
   try {
     const result = await pickAndProcess(source, false);
     if (result.status !== 'ok') return result;
+    // The processed JPEG is the one kept (the caller moves it); the picker's
+    // full-size copy goes now.
+    deleteCachedFile(result.photo.pickedUri);
     return { status: 'ok', uri: result.photo.uri };
   } catch (e) {
     console.error('[photoImport] capture-to-file failed', e);

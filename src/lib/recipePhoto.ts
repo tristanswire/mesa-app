@@ -1,9 +1,10 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 /**
- * User-added recipe photos live in the document directory (not cache) so iOS
- * can't reclaim them under storage pressure — losing a photo the user chose
- * would look like data loss, whereas a re-downloadable import image would not.
+ * Every recipe picture Mesa keeps lives here: photos the user adds, pictures
+ * from link imports, and pictures moved over from the old Storage bucket. The
+ * document directory (not cache) so iOS can't reclaim them under storage
+ * pressure: none of them can be downloaded again.
  */
 const PHOTO_DIR_NAME = 'recipe-photos';
 
@@ -14,8 +15,9 @@ function photoDir(): Directory {
 }
 
 /**
- * True for URIs this module owns. Import images are remote https URLs, so this
- * is what keeps cleanup from trying to unlink something it didn't create.
+ * True for URIs this module owns. A recipe imported before pictures moved to
+ * the phone may still hold a remote https URL until data/imageMove.ts runs;
+ * this keeps cleanup from trying to unlink something it didn't create.
  */
 export function isLocalRecipePhoto(uri: string | null | undefined): boolean {
   return typeof uri === 'string' && uri.includes(`/${PHOTO_DIR_NAME}/`) && uri.startsWith('file://');

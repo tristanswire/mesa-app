@@ -13,7 +13,19 @@ export type ParsedRecipe = {
    * never repeating the meal type that `category` already carries.
    */
   tags: string[];
+  /**
+   * Always null from this version on: the picture travels as imageBase64
+   * instead, and the server keeps no copy. Kept in the shape so older apps
+   * still parse the response (they show their placeholder).
+   */
   imageUrl: string | null;
+  /**
+   * A link import's recipe picture, base64-encoded (at most 5 MB decoded, so
+   * about 6.7 MB as text). Null or absent when the page had none or the
+   * download failed. Photo and text imports never carry one.
+   */
+  imageBase64?: string | null;
+  imageMediaType?: 'image/jpeg' | 'image/png' | 'image/webp' | null;
   ingredients: ParsedIngredient[];
   steps: ParsedStep[];
   prepItems: ParsedPrepItem[];
