@@ -1,18 +1,11 @@
 export { HomeScreen } from './Home';
 export { RecipesScreen } from './Recipes';
-export {
-  ProfileScreen,
-  CookingFrequencyScreen,
-  DietaryPreferencesScreen,
-  SkillLevelScreen,
-  DefaultServingSizeScreen,
-  DisplayNameScreen,
-} from './Profile';
+export { ProfileScreen } from './Profile';
 export { RecipeDetailScreen } from './RecipeDetail';
 export { EditRecipeScreen } from './EditRecipe';
 export { PrepModeScreen } from './PrepMode';
 export { CookModeScreen } from './CookMode';
 export { PostCookScreen } from './PostCook';
 export { ImportScreen } from './Import';
-export { ValuePropScreen, AhaMomentScreen, PreferencesScreen } from './Onboarding';
+export { OnboardingWelcomeScreen, OnboardingAmountsScreen, OnboardingNameScreen } from './Onboarding';
 export { ShowcaseScreen } from './Showcase';

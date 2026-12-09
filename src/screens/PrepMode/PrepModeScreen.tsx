@@ -53,8 +53,12 @@ export function PrepModeScreen() {
   // also rewrites a *leading* quantity ("2 cups flour, sifted"). Quantities
   // mid-sentence ("Measure out 2 cups flour") are left alone — a rewrite there
   // is far more likely to mangle the label than to help.
-  const [system, setSystem] = useState<MeasurementSystem>('imperial');
+  // Recipe Detail's choice for this session when it passed one, else the
+  // Default units from Profile.
+  const routeUnits = route.params.units;
+  const [system, setSystem] = useState<MeasurementSystem>(routeUnits ?? 'imperial');
   useEffect(() => {
+    if (routeUnits) return;
     let cancelled = false;
     getUserPreferences()
       .then((prefs) => {
@@ -64,7 +68,7 @@ export function PrepModeScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [routeUnits]);
 
   const tasks = useMemo(() => (recipe ? buildPrepTasks(recipe) : []), [recipe]);
   // Tasks the importer pre-checked, used only until the user's own checks exist.
@@ -262,7 +266,7 @@ export function PrepModeScreen() {
 
       <BottomActionBar
         label="Start cooking"
-        onPress={() => navigation.push('CookMode', { recipeId: recipe.id, scale })}
+        onPress={() => navigation.push('CookMode', { recipeId: recipe.id, scale, units: system })}
       />
     </View>
   );

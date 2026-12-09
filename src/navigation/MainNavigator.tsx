@@ -1,18 +1,13 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
-  CookingFrequencyScreen,
   CookModeScreen,
-  DefaultServingSizeScreen,
-  DietaryPreferencesScreen,
-  DisplayNameScreen,
   EditRecipeScreen,
   ImportScreen,
   PostCookScreen,
   PrepModeScreen,
   RecipeDetailScreen,
   ShowcaseScreen,
-  SkillLevelScreen,
 } from '../screens';
 import { TabNavigator } from './TabNavigator';
 import type { MainStackParamList } from './types';
@@ -34,13 +29,6 @@ export function MainNavigator() {
       {/* Dev-only component gallery: not registered at all in release builds,
           so there is no route to reach it by (MESA-002). */}
       {__DEV__ && <Stack.Screen name="Showcase" component={ShowcaseScreen} />}
-
-      {/* Profile preference edit screens */}
-      <Stack.Screen name="CookingFrequency" component={CookingFrequencyScreen} />
-      <Stack.Screen name="DietaryPreferences" component={DietaryPreferencesScreen} />
-      <Stack.Screen name="SkillLevel" component={SkillLevelScreen} />
-      <Stack.Screen name="DefaultServingSize" component={DefaultServingSizeScreen} />
-      <Stack.Screen name="DisplayName" component={DisplayNameScreen} />
 
       {/* Import: a transparent modal over the current screen. It draws its
           own scrim, bottom sheet and loading card, and animates them itself. */}

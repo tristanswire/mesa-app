@@ -1,9 +1,10 @@
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useState } from 'react';
 
-// Permissive: matches http(s)://... or bare domain (example.com/...).
-// The Edge Function validates further and normalizes missing protocols.
-const URL_PATTERN = /^(https?:\/\/[^\s]+|[a-zA-Z0-9-]+\.[a-zA-Z]{2,}(\/[^\s]*)?)/;
+// Permissive: matches http(s)://... or a bare domain of any depth
+// (example.com/..., cooking.example.co.uk/...). The Import sheet checks the
+// result with isValidRecipeLink; the Edge Function normalizes missing protocols.
+const URL_PATTERN = /^(https?:\/\/[^\s]+|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?::\d+)?(?:[/?#][^\s]*)?)/;
 
 export function extractUrl(text: string): string | null {
   const trimmed = text.trim();

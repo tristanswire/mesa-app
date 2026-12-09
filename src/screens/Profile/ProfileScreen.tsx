@@ -1,65 +1,107 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { StatusBar } from 'expo-status-bar';
-import { ChefHat } from 'lucide-react-native';
-import React, { useCallback, useState } from 'react';
+import { ChevronRight, ExternalLink, Mail, Share as ShareIcon } from 'lucide-react-native';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CAPSULE_NAV_CLEARANCE } from '../../components/CapsuleNav';
-import { SectionLabel } from '../../components/SectionLabel';
-import { SettingRow } from '../../components/SettingRow';
-import { Skeleton } from '../../components/Skeleton';
+import { SegmentedControl, type SegmentOption } from '../../components/SegmentedControl';
+import { SettingsRow } from '../../components/SettingsRow';
 import { Text } from '../../components/Text';
 import { writeRecipesExportFile } from '../../data/export';
 import { useProfileStats, useRecipesList, useUserPreferences } from '../../data/hooks';
-import {
-  setShowRatingPrompt,
-  setTimerSoundEnabled,
-  type CookingFrequency,
-  type SkillLevel,
-} from '../../data/preferences';
+import { setMeasurementSystem, type MeasurementSystem } from '../../data/preferences';
+import { formatVersionLine } from '../../lib/appVersion';
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from '../../lib/constants';
-import { nameInitial } from '../../lib/greeting';
 import type { MainStackParamList } from '../../navigation/types';
-import { colors, radii, spacing } from '../../theme';
+import { colors } from '../../theme';
+import { EditNameSheet } from './EditNameSheet';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 
-// The name comes from preferences (set in onboarding or by tapping it here).
-// The tagline is still fixed — Phase 3.10 will pull it from auth/profile.
-const PROFILE_TAGLINE = 'Home cook';
+const SIDE = 20;
 
-const FREQUENCY_LABELS: Record<CookingFrequency, string> = {
-  '1-2x': '1-2x a week',
-  '3-5x': '3-5x a week',
-  'every-day': 'Every day',
-};
+const UNIT_OPTIONS: SegmentOption<MeasurementSystem>[] = [
+  { value: 'imperial', label: 'US', accessibilityLabel: 'US units' },
+  { value: 'metric', label: 'Metric' },
+];
 
-const SKILL_LABELS: Record<SkillLevel, string> = {
-  weeknight: 'Weeknight cook',
-  enthusiast: 'Enthusiast',
-  pro: 'Pro',
-};
+/**
+ * "Mesa 1.2.0 (14)", from the installed app (expo-application); app.json only
+ * fills a missing value in development (lib/appVersion).
+ */
+function versionLine(): string {
+  return formatVersionLine(
+    { version: Application.nativeApplicationVersion, build: Application.nativeBuildVersion },
+    { version: Constants.expoConfig?.version, build: Constants.expoConfig?.ios?.buildNumber },
+    __DEV__,
+  );
+}
+
+function SectionLabel({ children, first = false }: { children: string; first?: boolean }) {
+  return (
+    <Text role="flowLabel" color="mute" accessibilityRole="header" style={first ? styles.labelFirst : styles.label}>
+      {children}
+    </Text>
+  );
+}
+
+function Stat({ value, label, ready }: { value: number; label: string; ready: boolean }) {
+  return (
+    <View
+      style={styles.stat}
+      accessible
+      accessibilityLabel={ready ? `${value} ${label.toLowerCase()}` : `${label}, loading`}
+    >
+      {/* A blank number while loading keeps the row from jumping. */}
+      <Text role="screenTitle" numberOfLines={1} adjustsFontSizeToFit>
+        {ready ? String(value) : ' '}
+      </Text>
+      <Text role="listLabel" style={styles.statLabel}>
+        {label}
+      </Text>
+    </View>
+  );
+}
 
 export function ProfileScreen() {
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
   const stats = useProfileStats();
-  // Library size, from the same list Home's "N recipes" reads, so the two
-  // screens can't disagree. (The old "Recipes" stat counted distinct recipes
-  // cooked, which read as the library size and showed 3 beside Home's 9.)
+  // Library size, from the same list the Recipes screen reads.
   const { data: library, ready: libraryReady } = useRecipesList();
   const { data: prefs, refresh: refreshPrefs } = useUserPreferences();
   const displayName = prefs?.displayName ?? null;
-  const initial = nameInitial(displayName);
-  const [exporting, setExporting] = useState(false);
-  const [exportFailed, setExportFailed] = useState(false);
   const hasRecipes = library.length > 0;
 
+  const [nameOpen, setNameOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+
+  // Default units, shown at once on a tap and saved behind it.
+  const [units, setUnits] = useState<MeasurementSystem>('imperial');
+  useEffect(() => {
+    if (prefs) setUnits(prefs.measurementSystem);
+  }, [prefs]);
+  const changeUnits = (next: MeasurementSystem) => {
+    setUnits(next);
+    setMeasurementSystem(next)
+      .then(refreshPrefs)
+      .catch((e) => console.error('[profile] default units save failed', e instanceof Error ? e.name : typeof e));
+  };
+
+  // Tabs stay mounted: re-read preferences whenever Profile regains focus.
+  useFocusEffect(
+    useCallback(() => {
+      refreshPrefs();
+    }, [refreshPrefs]),
+  );
+
   // Build the Markdown backup, write it to the cache directory and hand the
-  // file to the iOS share sheet (Save to Files, AirDrop, Mail, ...). Dismissing
-  // the sheet is not an error.
+  // file to the iOS share sheet. Dismissing the sheet is not an error.
   const handleExport = async () => {
     if (exporting) return;
     setExporting(true);
@@ -68,27 +110,25 @@ export function ProfileScreen() {
       const { uri } = await writeRecipesExportFile();
       await Share.share({ url: uri });
     } catch (e) {
-      console.error('[profile] recipe export failed', e);
+      console.error('[profile] recipe export failed', e instanceof Error ? e.name : typeof e);
       setExportFailed(true);
     } finally {
       setExporting(false);
     }
   };
 
-  // Refresh prefs whenever Profile regains focus — covers returning from any
-  // of the four edit screens.
-  useFocusEffect(
-    useCallback(() => {
-      refreshPrefs();
-    }, [refreshPrefs]),
-  );
+  const openPrivacy = () => {
+    Linking.openURL(PRIVACY_POLICY_URL).catch((e) =>
+      console.error('[profile] failed to open privacy policy', e instanceof Error ? e.name : typeof e),
+    );
+  };
 
-  const dietaryDisplay =
-    prefs == null
-      ? '—'
-      : prefs.dietaryPreferences.length === 0
-        ? 'None'
-        : prefs.dietaryPreferences.join(', ');
+  const contactSupport = () => {
+    const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Mesa support')}`;
+    Linking.openURL(url).catch((e) =>
+      console.error('[profile] failed to open mail composer', e instanceof Error ? e.name : typeof e),
+    );
+  };
 
   return (
     <>
@@ -96,232 +136,138 @@ export function ProfileScreen() {
       <ScrollView
         style={styles.root}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + spacing.lg,
-            paddingBottom: insets.bottom + CAPSULE_NAV_CLEARANCE,
-          },
-        ]}
+        contentContainerStyle={{
+          paddingTop: insets.top + 15,
+          paddingHorizontal: SIDE,
+          // Scrolls under the floating nav; the last line clears it.
+          paddingBottom: insets.bottom + CAPSULE_NAV_CLEARANCE,
+        }}
       >
-        {/* ── Profile header ───────────────────────────────────────── */}
-        <View style={styles.headerBlock}>
-          {/* Initial when there's a name, a chef hat when there isn't — the
-              same avatar as Home's header. */}
-          <View style={styles.avatar}>
-            {initial ? (
-              <Text role="headline" color="ink" style={styles.avatarInitial}>{initial}</Text>
-            ) : prefs !== null ? (
-              <ChefHat size={28} color={colors.ink} strokeWidth={1.5} />
-            ) : null}
-          </View>
-          <View style={{ height: spacing.md }} />
-          {/* The name is the edit control: tap to change it, or to add one. */}
-          <Pressable
-            onPress={() => navigation.navigate('DisplayName')}
-            accessibilityRole="button"
-            accessibilityLabel={displayName ? `${displayName}. Edit your name` : 'Add your name'}
-            hitSlop={8}
-            style={({ pressed }) => [styles.namePressable, pressed && { opacity: 0.6 }]}
-          >
-            {displayName ? (
-              <Text role="headline" align="center" numberOfLines={1}>{displayName}</Text>
-            ) : prefs !== null ? (
-              <Text role="headline" color="mute" align="center" numberOfLines={1}>
-                Add your name
-              </Text>
-            ) : (
-              // Reserve the line while preferences load, so the header doesn't jump.
-              <Text role="headline" align="center">{' '}</Text>
-            )}
-          </Pressable>
-          <View style={{ height: spacing.xs }} />
-          <Text role="caption" color="mute" align="center">{PROFILE_TAGLINE}</Text>
-        </View>
-
-        {/* ── Stats row ────────────────────────────────────────────── */}
-        <View style={{ height: spacing.xl }} />
-        <View style={styles.statsContainer}>
-          <View style={styles.statCol}>
-            {libraryReady ? (
-              <Text role="headline" align="center" style={styles.statNumber}>
-                {String(library.length)}
-              </Text>
-            ) : (
-              <View style={styles.statSkeleton}>
-                <Skeleton height={28} width={40} />
-              </View>
-            )}
-            <Text role="caption" color="mute" align="center">Recipes</Text>
-          </View>
-
-          <View style={styles.statDivider} />
-
-          <View style={styles.statCol}>
-            {stats.ready ? (
-              <Text role="headline" align="center" style={styles.statNumber}>
-                {String(stats.uniqueRecipes)}
-              </Text>
-            ) : (
-              <View style={styles.statSkeleton}>
-                <Skeleton height={28} width={40} />
-              </View>
-            )}
-            {/* Was a hardcoded "0 Collections" for a feature that doesn't exist. */}
-            <Text role="caption" color="mute" align="center">Cooked</Text>
-          </View>
-
-          <View style={styles.statDivider} />
-
-          <View style={styles.statCol}>
-            {stats.ready ? (
-              <Text role="headline" align="center" style={styles.statNumber}>
-                {String(stats.cooksThisWeek)}
-              </Text>
-            ) : (
-              <View style={styles.statSkeleton}>
-                <Skeleton height={28} width={40} />
-              </View>
-            )}
-            <Text role="caption" color="mute" align="center">This week</Text>
-          </View>
-        </View>
-
-        {/* ── PREFERENCES ─────────────────────────────────────────── */}
-        <View style={{ height: spacing.xl }} />
-        <View style={styles.paddingH}>
-          <SectionLabel>PREFERENCES</SectionLabel>
-        </View>
-        <View style={{ height: spacing.md }} />
-        <View style={styles.paddingH}>
-          <SettingRow
-            label="Cooking frequency"
-            valueText={prefs?.cookingFrequency ? FREQUENCY_LABELS[prefs.cookingFrequency] : 'Not set'}
-            onPress={() => navigation.navigate('CookingFrequency')}
-          />
-          <SettingRow
-            label="Dietary preferences"
-            valueText={dietaryDisplay}
-            onPress={() => navigation.navigate('DietaryPreferences')}
-          />
-          <SettingRow
-            label="Skill level"
-            valueText={prefs?.skillLevel ? SKILL_LABELS[prefs.skillLevel] : 'Not set'}
-            onPress={() => navigation.navigate('SkillLevel')}
-          />
-          <SettingRow
-            label="Default serving size"
-            valueText={`${prefs?.defaultServingSize ?? 4} servings`}
-            onPress={() => navigation.navigate('DefaultServingSize')}
-          />
-          <SettingRow
-            variant="toggle"
-            label="Timer sound"
-            value={prefs?.timerSoundEnabled ?? true}
-            onValueChange={async (next) => {
-              try {
-                await setTimerSoundEnabled(next);
-                refreshPrefs();
-              } catch (e) {
-                console.error('[profile] timer sound save failed', e);
-              }
-            }}
-          />
-          <SettingRow
-            variant="toggle"
-            label="Show rating prompt after cooking"
-            value={prefs?.showRatingPrompt ?? true}
-            onValueChange={async (next) => {
-              try {
-                await setShowRatingPrompt(next);
-                refreshPrefs();
-              } catch (e) {
-                console.error('[profile] show rating prompt save failed', e);
-              }
-            }}
-            isLast
-          />
-        </View>
-
-        {/* ── YOUR DATA ───────────────────────────────────────────── */}
-        <View style={{ height: spacing.xl }} />
-        <View style={styles.paddingH}>
-          <SectionLabel>YOUR DATA</SectionLabel>
-        </View>
-        <View style={{ height: spacing.md }} />
-        <View style={styles.paddingH}>
-          <Text role="caption" color="mute">
-            Your recipes are stored on this iPhone. Deleting the app deletes them. Export a backup
-            anytime.
-          </Text>
-          <SettingRow
-            label={exporting ? 'Preparing export…' : 'Export recipes'}
-            onPress={handleExport}
-            disabled={!hasRecipes || exporting}
-            isLast
-          />
-          {!hasRecipes && libraryReady && (
-            <Text role="caption" color="mute">
-              Import a recipe to export a backup.
-            </Text>
-          )}
-          {exportFailed && (
-            <Text role="caption" color="terracotta">
-              Couldn&apos;t export your recipes. Please try again.
-            </Text>
-          )}
-        </View>
-
-        {/* ── ACCOUNT ─────────────────────────────────────────────── */}
-        <View style={{ height: spacing.xl }} />
-        <View style={styles.paddingH}>
-          <SectionLabel>ACCOUNT</SectionLabel>
-        </View>
-        <View style={{ height: spacing.md }} />
-        <View style={styles.paddingH}>
-          <SettingRow
-            label="Contact support"
-            onPress={() => {
-              const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Mesa support')}`;
-              Linking.openURL(url).catch((e) =>
-                console.error('[profile] failed to open mail composer', e),
-              );
-            }}
-          />
-          <SettingRow
-            label="Privacy policy"
-            onPress={() => {
-              Linking.openURL(PRIVACY_POLICY_URL).catch((e) =>
-                console.error('[profile] failed to open privacy policy', e),
-              );
-            }}
-            isLast
-          />
-        </View>
-
-        {/* App version, for support emails and TestFlight feedback. */}
-        <View style={{ height: spacing.lg }} />
-        <Text role="caption" color="mute" align="center">
-          {`Mesa ${Constants.expoConfig?.version ?? ''}${
-            Constants.expoConfig?.ios?.buildNumber ? ` (${Constants.expoConfig.ios.buildNumber})` : ''
-          }`}
+        <Text role="screenTitle" accessibilityRole="header">
+          Profile
         </Text>
 
-        {/* ── Debug links — dev builds only; route stays registered ── */}
+        {/* ── Stats ─────────────────────────────────────────────── */}
+        <View style={styles.stats}>
+          <Stat value={library.length} label="Recipes" ready={libraryReady} />
+          {/* Distinct recipes cooked at least once, not total cooks. */}
+          <Stat value={stats.uniqueRecipes} label="Cooked" ready={stats.ready} />
+        </View>
+
+        {/* ── YOU ───────────────────────────────────────────────── */}
+        <SectionLabel first>You</SectionLabel>
+        <View style={styles.rows}>
+          <SettingsRow
+            label="Name"
+            value={prefs === null ? undefined : displayName ?? 'Add'}
+            icon={displayName ? ChevronRight : undefined}
+            onPress={() => setNameOpen(true)}
+            accessibilityLabel={displayName ? `Name, ${displayName}` : 'Name, add your first name'}
+            accessibilityHint="Opens the name editor"
+            last
+          />
+        </View>
+
+        {/* ── COOKING ───────────────────────────────────────────── */}
+        <SectionLabel>Cooking</SectionLabel>
+        <View style={styles.rows}>
+          <SettingsRow
+            label="Default units"
+            accessory={
+              <View style={styles.unitsControl}>
+                <SegmentedControl
+                  label="Default units"
+                  hideLabel
+                  size="sm"
+                  options={UNIT_OPTIONS}
+                  value={units}
+                  onChange={changeUnits}
+                />
+              </View>
+            }
+            last
+          />
+        </View>
+
+        {/* ── YOUR DATA ─────────────────────────────────────────── */}
+        <SectionLabel>Your data</SectionLabel>
+        <Text role="helper" style={styles.caption}>
+          Your recipes are stored on this iPhone. Deleting the app deletes them.
+        </Text>
+        <View style={styles.exportRows}>
+          <SettingsRow
+            label={exporting ? 'Preparing export…' : 'Export recipes'}
+            icon={ShareIcon}
+            onPress={handleExport}
+            disabled={!hasRecipes || exporting}
+            accessibilityLabel="Export recipes"
+            accessibilityHint={hasRecipes ? 'Shares a Markdown file of all your recipes' : 'Import a recipe first'}
+            last
+          />
+        </View>
+        {!hasRecipes && libraryReady && (
+          <Text role="helper" style={styles.rowNote}>
+            Import a recipe to export a backup.
+          </Text>
+        )}
+        {exportFailed && (
+          <Text role="helper" color="terracotta" style={styles.rowNote}>
+            Couldn&apos;t export your recipes. Please try again.
+          </Text>
+        )}
+
+        {/* ── ABOUT ─────────────────────────────────────────────── */}
+        <SectionLabel>About</SectionLabel>
+        <View style={styles.rows}>
+          <SettingsRow
+            label="Privacy policy"
+            icon={ExternalLink}
+            onPress={openPrivacy}
+            accessibilityHint="Opens in your browser"
+          />
+          <SettingsRow
+            label="Contact support"
+            icon={Mail}
+            onPress={contactSupport}
+            accessibilityHint={`Starts an email to ${SUPPORT_EMAIL}`}
+            last
+          />
+        </View>
+
+        <Text role="caption" style={styles.version}>
+          {versionLine()}
+        </Text>
+
+        {/* ── Development builds only ───────────────────────────── */}
         {__DEV__ && (
-          <>
-            <View style={{ height: spacing.lg }} />
+          <View style={styles.debug}>
+            <Pressable
+              onPress={() => navigation.getParent()?.getParent()?.navigate('Onboarding')}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.debugLink, pressed && styles.pressed]}
+            >
+              <Text role="caption">Open Onboarding (debug)</Text>
+            </Pressable>
             <Pressable
               onPress={() => navigation.navigate('Showcase')}
-              style={({ pressed }) => [styles.centerLink, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.debugLink, pressed && styles.pressed]}
             >
-              <Text role="caption" color="mute" align="center">Component Showcase</Text>
+              <Text role="caption">Component Showcase (debug)</Text>
             </Pressable>
-          </>
+          </View>
         )}
       </ScrollView>
-      {/* Keeps the name and stats from scrolling under the clock. */}
+
+      {/* Keeps content from scrolling under the clock. */}
       <View pointerEvents="none" style={[styles.statusBackdrop, { height: insets.top }]} />
+
+      <EditNameSheet
+        open={nameOpen}
+        name={displayName}
+        onClose={() => setNameOpen(false)}
+        onSaved={refreshPrefs}
+      />
     </>
   );
 }
@@ -331,74 +277,60 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.cream,
   },
+  stats: {
+    marginTop: 24,
+    borderTopWidth: 1.5,
+    borderTopColor: colors.ink,
+    paddingTop: 18,
+    flexDirection: 'row',
+    gap: 16,
+  },
+  stat: {
+    flex: 1,
+  },
+  statLabel: {
+    marginTop: 6,
+  },
+  labelFirst: {
+    marginTop: 24,
+  },
+  label: {
+    marginTop: 22,
+  },
+  rows: {
+    marginTop: 8,
+  },
+  caption: {
+    marginTop: 8,
+  },
+  exportRows: {
+    marginTop: 10,
+  },
+  rowNote: {
+    marginTop: 8,
+  },
+  unitsControl: {
+    marginLeft: 'auto',
+  },
+  version: {
+    marginTop: 14,
+  },
+  debug: {
+    marginTop: 14,
+    alignItems: 'flex-start',
+  },
+  debugLink: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  pressed: {
+    opacity: 0.6,
+  },
   statusBackdrop: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     backgroundColor: colors.cream,
-  },
-  scrollContent: {
-    paddingHorizontal: 0,
-  },
-  paddingH: {
-    paddingHorizontal: spacing.lg,
-  },
-  // ── Header ──────────────────────────────────────────────────────────
-  headerBlock: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-  },
-  // Full-width tap target for the name, at least 44pt tall.
-  namePressable: {
-    minHeight: 44,
-    minWidth: 160,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarInitial: {
-    fontFamily: 'Inter_700Bold',
-    fontWeight: '700',
-  },
-  avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.oat,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // ── Stats ───────────────────────────────────────────────────────────
-  statsContainer: {
-    flexDirection: 'row',
-    backgroundColor: colors.oat,
-    borderRadius: radii.lg,
-    paddingVertical: spacing.base,
-    marginHorizontal: spacing.lg,
-  },
-  statCol: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  statNumber: {
-    fontWeight: '700',
-  },
-  // Match the headline's vertical footprint so the row doesn't shift
-  // when real numbers replace the skeleton.
-  statSkeleton: {
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statDivider: {
-    width: 1,
-    alignSelf: 'stretch',
-    backgroundColor: 'rgba(31, 28, 25, 0.1)',
-  },
-  // ── Links ───────────────────────────────────────────────────────────
-  centerLink: {
-    alignItems: 'center',
-    paddingVertical: spacing.xs,
   },
 });

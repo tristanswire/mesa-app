@@ -1,3 +1,3 @@
-export { ValuePropScreen } from './ValuePropScreen';
-export { AhaMomentScreen } from './AhaMomentScreen';
-export { PreferencesScreen } from './PreferencesScreen';
+export { OnboardingWelcomeScreen } from './OnboardingWelcomeScreen';
+export { OnboardingAmountsScreen } from './OnboardingAmountsScreen';
+export { OnboardingNameScreen } from './OnboardingNameScreen';

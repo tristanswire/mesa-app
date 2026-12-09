@@ -3,7 +3,6 @@ import {
   MAX_DISPLAY_NAME_LENGTH,
   formatHomeGreeting,
   getTimeWord,
-  nameInitial,
   normalizeDisplayName,
 } from '../greeting.ts';
 
@@ -64,18 +63,5 @@ Deno.test('the cap never splits an emoji or leaves a trailing space', () => {
   assertEquals(normalizeDisplayName(`${'a'.repeat(29)} bcd`), 'a'.repeat(29));
 });
 
-Deno.test('nameInitial is the first letter, uppercased', () => {
-  assertEquals(nameInitial('sam'), 'S');
-  assertEquals(nameInitial('  élodie '), 'É');
-  assertEquals(nameInitial('maria'), 'M');
-});
 
-Deno.test('nameInitial keeps a leading emoji whole', () => {
-  assertEquals(nameInitial('🍳 Sam'), '🍳');
-});
 
-Deno.test('nameInitial is null without a name, so the chef hat shows', () => {
-  assertEquals(nameInitial(null), null);
-  assertEquals(nameInitial(''), null);
-  assertEquals(nameInitial('   '), null);
-});

@@ -33,6 +33,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet, SCRIM_COLOR, SHEET_DURATION_MS } from '../../components/BottomSheet';
+import { PillButton } from '../../components/PillButton';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { Text } from '../../components/Text';
 import {
@@ -40,15 +41,22 @@ import {
   importRecipeFromText,
   importRecipeFromUrl,
   MAX_MANUAL_TEXT_CHARS,
+  type ImportFailureReason,
   type ImportResult,
 } from '../../data/import';
 import { useLiveReduceMotion } from '../../hooks/useLiveReduceMotion';
 import { extractUrl, useClipboardUrl } from '../../hooks/useClipboardUrl';
+import {
+  classifyLinkFailure,
+  isValidRecipeLink,
+  LINK_FAILURE_COPY,
+  type LinkFailureCause,
+} from '../../lib/importErrors';
 import { captureRecipePhoto, type PhotoSource } from '../../lib/photoImport';
 import type { ImportMode, MainStackParamList } from '../../navigation/types';
 import { colors, typography } from '../../theme';
 import { CHECK_DRAW_MS, ImportLoader } from './ImportLoader';
-import { OatPill, PhotoRow, PrimaryPill } from './ImportParts';
+import { OatPill, PhotoRow } from './ImportParts';
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 type Route = RouteProp<MainStackParamList, 'Import'>;
@@ -60,15 +68,34 @@ type Route = RouteProp<MainStackParamList, 'Import'>;
  */
 type Phase = 'form' | 'loading' | 'success' | 'error' | 'leaving';
 
-type ImportFailure = {
-  /** The service's or app's own message. */
-  message: string;
-  /** A link the service found no recipe in gets the sheet's own copy instead. */
-  useLinkCopy: boolean;
-};
+/**
+ * What the error sheet says. A link failure gets the sheet's own words for
+ * its cause; photo and text failures, rate limits and offline show the
+ * service's or app's message under "No recipe found."
+ */
+type ImportFailure =
+  | { kind: 'link'; cause: LinkFailureCause }
+  | { kind: 'message'; message: string };
 
-const LINK_FAILURE_COPY =
-  "That page didn't have a recipe Mesa could read. A photo or the pasted text usually works.";
+const MESSAGE_FAILURE_TITLE = 'No recipe found.';
+
+function failureCopy(failure: ImportFailure): { title: string; body: string } {
+  if (failure.kind === 'link') return LINK_FAILURE_COPY[failure.cause];
+  return { title: MESSAGE_FAILURE_TITLE, body: failure.message };
+}
+
+/**
+ * A link failure's cause, read from the service's message: a page it couldn't
+ * open and an address it rejected have their own words, and a page with no
+ * recipe keeps "No recipe found." Rate limits, oversize requests and offline
+ * keep their own message.
+ */
+function linkFailure(result: { error: string; reason: ImportFailureReason }): ImportFailure {
+  const cause = classifyLinkFailure(result.error);
+  if (cause !== 'no_recipe') return { kind: 'link', cause };
+  if (result.reason === 'no_recipe') return { kind: 'link', cause: 'no_recipe' };
+  return { kind: 'message', message: result.error };
+}
 
 const METHOD_OPTIONS = [
   { value: 'link' as const, label: 'Link', icon: Link },
@@ -265,13 +292,22 @@ export function ImportScreen() {
       return;
     }
     if (result.reason === 'cancelled') return;
-    setFailure({ message: result.error, useLinkCopy: from === 'link' && result.reason === 'no_recipe' });
+    setFailure(from === 'link' ? linkFailure(result) : { kind: 'message', message: result.error });
     setPhase('error');
   };
 
-  const link = extractUrl(url);
+  const hasLinkText = url.trim().length > 0;
   const submitLink = () => {
-    if (!link) return;
+    if (!hasLinkText || phaseRef.current !== 'form' || closingRef.current) return;
+    // Checked here first, so a typo gets its own message without a request.
+    const link = extractUrl(url);
+    if (!link || !isValidRecipeLink(link)) {
+      Keyboard.dismiss();
+      setFailure({ kind: 'link', cause: 'invalid_link' });
+      setPhase('error');
+      phaseRef.current = 'error';
+      return;
+    }
     void startImport((signal) => importRecipeFromUrl(link, signal), 'link', displayLink(link));
   };
 
@@ -292,7 +328,7 @@ export function ImportScreen() {
     capturingRef.current = false;
     if (photo.status === 'cancelled') return;
     if (photo.status === 'error') {
-      setFailure({ message: photo.message, useLinkCopy: false });
+      setFailure({ kind: 'message', message: photo.message });
       setPhase('error');
       return;
     }
@@ -333,13 +369,15 @@ export function ImportScreen() {
     if (phase === 'success') announce('Recipe imported.');
   }, [phase]);
 
-  const failureBody = failure ? (failure.useLinkCopy ? LINK_FAILURE_COPY : failure.message) : '';
+  const copy = failure ? failureCopy(failure) : null;
+  const failureTitle = copy?.title ?? '';
+  const failureBody = copy?.body ?? '';
   useEffect(() => {
     if (phase !== 'error' || !failureBody) return;
     // After the sheet's own focus move to Close, so neither cuts the other off.
-    const timer = setTimeout(() => announce(`No recipe found. ${failureBody}`), SHEET_DURATION_MS + 100);
+    const timer = setTimeout(() => announce(`${failureTitle} ${failureBody}`), SHEET_DURATION_MS + 100);
     return () => clearTimeout(timer);
-  }, [phase, failureBody]);
+  }, [phase, failureTitle, failureBody]);
 
   // ── Error actions ───────────────────────────────────────────────────────
 
@@ -420,10 +458,10 @@ export function ImportScreen() {
           <Text role="helper" style={styles.helperBelowField}>
             Mesa keeps the ingredients and steps. The ads and life stories stay behind.
           </Text>
-          <PrimaryPill
+          <PillButton
             label="Import recipe"
             onPress={submitLink}
-            disabled={!link || busy}
+            disabled={!hasLinkText || busy}
             style={styles.importButton}
           />
         </View>
@@ -479,7 +517,7 @@ export function ImportScreen() {
           <Text role="helper" style={styles.helperBelowField}>
             Any order, any format. Mesa sorts it into ingredients and steps.
           </Text>
-          <PrimaryPill
+          <PillButton
             label="Import recipe"
             onPress={submitText}
             disabled={!trimmedText || busy}
@@ -496,12 +534,12 @@ export function ImportScreen() {
         Couldn&apos;t import
       </Text>
       <Text role="sheetTitle" accessibilityRole="alert" style={styles.errorTitle}>
-        No recipe found.
+        {failureTitle}
       </Text>
       <Text role="sheetBody" style={styles.errorBody}>
         {failureBody}
       </Text>
-      <PrimaryPill label="Try another link" onPress={() => backToForm('link')} style={styles.tryAgain} />
+      <PillButton label="Try another link" onPress={() => backToForm('link')} style={styles.tryAgain} />
       <View style={styles.errorPills}>
         <OatPill icon={Camera} label="Use a photo" onPress={() => backToForm('photo')} />
         <OatPill icon={Pen} label="Type it in" onPress={() => backToForm('type')} />

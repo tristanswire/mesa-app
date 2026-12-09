@@ -2,7 +2,6 @@ import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getUserPreferences } from '../../data/preferences';
 
 export type TimerStatus = 'idle' | 'running' | 'completed';
 
@@ -21,7 +20,6 @@ const TICK_INTERVAL_MS = 1000;
 export function useTimerManager() {
   const [timers, setTimers] = useState<Record<string, TimerState>>({});
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const soundEnabledRef = useRef<boolean>(true);
   const timersRef = useRef<Record<string, TimerState>>({});
   const player = useAudioPlayer(require('../../../assets/sounds/timer-complete.wav'));
 
@@ -30,47 +28,32 @@ export function useTimerManager() {
     timersRef.current = timers;
   }, [timers]);
 
-  // Load preferences + configure audio session on mount.
-  // useAudioPlayer manages the player lifecycle automatically — no manual unload.
+  // Configure the audio session on mount. useAudioPlayer manages the player
+  // lifecycle automatically — no manual unload.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const prefs = await getUserPreferences();
-        if (!cancelled) soundEnabledRef.current = prefs.timerSoundEnabled;
-      } catch (e) {
-        console.error('[timer] failed to load preferences:', e);
-      }
-
-      try {
-        // Plays through iOS silent mode — kitchen timers must be audible
-        // even if the phone is muted.
-        await setAudioModeAsync({
-          playsInSilentMode: true,
-          shouldRouteThroughEarpiece: false,
-          interruptionMode: 'duckOthers',
-        });
-      } catch (e) {
-        console.error('[timer] failed to configure audio mode:', e);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+    // Follows the ring/silent switch, like the timer's notification sound:
+    // silent mode silences the in-app chime too. iOS's ambient category (what
+    // expo-audio sets for this pair) plays over the user's music or podcast;
+    // it can't duck them, and expo-audio rejects duckOthers with silent mode
+    // off.
+    setAudioModeAsync({
+      playsInSilentMode: false,
+      shouldRouteThroughEarpiece: false,
+      interruptionMode: 'mixWithOthers',
+    }).catch((e) => console.error('[timer] failed to configure audio mode:', e));
   }, []);
 
   const triggerCompletion = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 
-    if (soundEnabledRef.current) {
-      try {
-        // expo-audio handles session activation internally
-        player.seekTo(0);
-        player.play();
-      } catch (e) {
-        console.error('[timer] sound playback failed:', e);
-      }
+    // Timers always play their sound; a stored "timer sound" setting from an
+    // older build is ignored.
+    try {
+      // expo-audio handles session activation internally
+      player.seekTo(0);
+      player.play();
+    } catch (e) {
+      console.error('[timer] sound playback failed:', e);
     }
   }, [player]);
 
@@ -144,7 +127,7 @@ export function useTimerManager() {
           content: {
             title: 'Timer done',
             body: label,
-            sound: soundEnabledRef.current ? 'timer-complete.wav' : undefined,
+            sound: 'timer-complete.wav',
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,

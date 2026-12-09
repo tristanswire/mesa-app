@@ -56,7 +56,17 @@ export type TypographyRole =
   | 'pillLabel'
   | 'linkButton'
   | 'sheetBody'
-  | 'counter';
+  | 'counter'
+  | 'wordmark'
+  | 'rowLabel'
+  | 'rowValue'
+  | 'fieldText'
+  | 'introHero'
+  | 'introBody'
+  | 'introRow'
+  | 'demoText'
+  | 'demoMesaText'
+  | 'demoChipAmount';
 
 /**
  * Font family strings match @expo-google-fonts/inter export names.
@@ -456,5 +466,89 @@ export const typography: Record<TypographyRole, TypographyStyle> = {
     fontWeight: '400',
     lineHeight: 16,
     color: 'mute',
+  },
+  // ── Round C: Profile, Edit name, Onboarding ─────────────────────────
+  /** "mesa" wordmark (Onboarding top row): 20/700, −0.03em. */
+  wordmark: {
+    fontFamily: Inter.bold,
+    fontSize: 20,
+    fontWeight: '700',
+    lineHeight: 24,
+    letterSpacing: -0.6,
+    color: 'ink',
+  },
+  /** SettingsRow label: 17/500 Ink. */
+  rowLabel: {
+    fontFamily: Inter.medium,
+    fontSize: 17,
+    fontWeight: '500',
+    lineHeight: 22,
+    color: 'ink',
+  },
+  /** SettingsRow value: 17 Mute. */
+  rowValue: {
+    fontFamily: Inter.regular,
+    fontSize: 17,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: 'mute',
+  },
+  /** First-name field text: 17 Ink. */
+  fieldText: {
+    fontFamily: Inter.regular,
+    fontSize: 17,
+    fontWeight: '400',
+    lineHeight: 22,
+    color: 'ink',
+  },
+  /** Onboarding Welcome headline: 72/700, −0.05em, line-height 0.98. */
+  introHero: {
+    fontFamily: Inter.bold,
+    fontSize: 72,
+    fontWeight: '700',
+    lineHeight: 71,
+    letterSpacing: -3.6,
+    color: 'ink',
+  },
+  /** Onboarding body: 17 Mute, line-height 1.45. */
+  introBody: {
+    fontFamily: Inter.regular,
+    fontSize: 17,
+    fontWeight: '400',
+    lineHeight: 25,
+    color: 'mute',
+  },
+  /** Welcome rows ("No ads"): 24/700, −0.035em. */
+  introRow: {
+    fontFamily: Inter.bold,
+    fontSize: 24,
+    fontWeight: '700',
+    lineHeight: 30,
+    letterSpacing: -0.84,
+    color: 'ink',
+  },
+  /** Onboarding "A RECIPE SITE" card text: 18/500 Ink, line-height 1.4. */
+  demoText: {
+    fontFamily: Inter.medium,
+    fontSize: 18,
+    fontWeight: '500',
+    lineHeight: 25,
+    color: 'ink',
+  },
+  /** Onboarding Mesa card text: 22/600 Cream, line-height 1.4. */
+  demoMesaText: {
+    fontFamily: Inter.semiBold,
+    fontSize: 22,
+    fontWeight: '600',
+    lineHeight: 31,
+    color: 'cream',
+  },
+  /** The amount inside the Mesa card's chip: 22/700 Clay (6.13:1 on Ink). */
+  demoChipAmount: {
+    fontFamily: Inter.bold,
+    fontSize: 22,
+    fontWeight: '700',
+    lineHeight: 31,
+    color: 'clay',
   },
 } as const;

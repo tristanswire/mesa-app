@@ -24,7 +24,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../../components/Text';
 import { CookStepPane } from './CookStepPane';
 import { clearRecipeChecks } from '../../data/checks';
-import { completeCook } from '../../data/cooks';
 import { useRecipeDetail } from '../../data/hooks';
 import { getUserPreferences, type MeasurementSystem } from '../../data/preferences';
 import type { MainStackParamList } from '../../navigation/types';
@@ -65,6 +64,8 @@ export type CookModeViewProps = {
   initialStepIndex?: number;
   /** Session-only serving multiplier from Recipe Detail; 1 means unscaled. */
   scale?: number;
+  /** Recipe Detail's units for this session; absent means Profile's Default units. */
+  units?: MeasurementSystem;
   theme: CookModeTheme;
   cookId: string;
   onToggleTheme?: () => void;
@@ -128,6 +129,7 @@ export function CookModeView({
   recipeId,
   initialStepIndex = 0,
   scale = 1,
+  units,
   theme,
   cookId,
   onToggleTheme,
@@ -149,10 +151,11 @@ export function CookModeView({
   const { width: screenWidth, fontScale } = useWindowDimensions();
 
   // Ingredient chips are stored as pre-rendered display strings, so the
-  // US/Metric preference has to be applied at render time. Read once on mount,
-  // mirroring RecipeDetailScreen; the toggle itself lives there.
-  const [system, setSystem] = useState<MeasurementSystem>('imperial');
+  // US/Metric choice has to be applied at render time: Recipe Detail's for
+  // this session when it passed one, otherwise Profile's Default units.
+  const [system, setSystem] = useState<MeasurementSystem>(units ?? 'imperial');
   useEffect(() => {
+    if (units) return;
     let cancelled = false;
     getUserPreferences()
       .then((prefs) => {
@@ -162,7 +165,7 @@ export function CookModeView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [units]);
 
   // Horizontal offset of the 3-pane row. 0 = current step centered; -width =
   // next step centered; +width = previous step centered.
@@ -399,43 +402,12 @@ export function CookModeView({
     void Haptics.impactAsync(ImpactFeedbackStyle.Medium);
     if (isLastStep) {
       // The cook is finished: clear this recipe's saved ingredient and prep
-      // checks, on both paths below. Exit (goBack) keeps them.
+      // checks. Exit (goBack) keeps them.
       void clearRecipeChecks(recipe.id);
-      // Honor the "Show rating prompt after cooking" preference. When OFF,
-      // skip PostCook entirely — still mark the cook complete so Profile stats
-      // and the "previously rated" check stay accurate.
-      let showPrompt = true;
-      try {
-        const prefs = await getUserPreferences();
-        showPrompt = prefs.showRatingPrompt;
-      } catch (e) {
-        console.error('[cookmode] failed to read prefs, defaulting to show prompt', e);
-      }
-      if (showPrompt) {
-        // Post-Cook has no way back into Cook Mode (the cook is finished) and
-        // "Done" resets to Home. It is Cream whichever theme the cook used.
-        navigation.push('PostCook', { recipeId: recipe.id, cookId, scale, theme: 'light' });
-      } else {
-        try {
-          await completeCook(cookId);
-        } catch (e) {
-          console.error('[cookmode] failed to complete cook', e);
-        }
-        // Reset to Home tab so a finished cook always lands at the app's
-        // surface, regardless of which tab the user started from.
-        navigation.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'Tabs',
-              state: {
-                index: 0,
-                routes: [{ name: 'Home' }],
-              },
-            },
-          ],
-        });
-      }
+      // Post-Cook always follows Finish. It has no way back into Cook Mode
+      // (the cook is finished) and "Done" resets to Home. It is Cream whichever
+      // theme the cook used.
+      navigation.push('PostCook', { recipeId: recipe.id, cookId, scale, theme: 'light' });
     } else {
       // Same transition the gesture produces, so buttons and swipe read as one
       // system rather than two ways of changing the step.

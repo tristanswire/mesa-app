@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { MeasurementSystem } from '../lib/units';
 
 /** The Import sheet's methods. */
 export type ImportMode = 'link' | 'photo' | 'type';
@@ -19,21 +20,18 @@ export type MainStackParamList = {
   // `scale` is the session-only serving multiplier set on Recipe Detail. It
   // rides the navigation params through the cook flow and is never persisted;
   // leaving the recipe drops it. Absent means 1x.
-  PrepMode: { recipeId: string; scale?: number };
-  CookMode: { recipeId: string; stepIndex?: number; scale?: number };
+  // `units` is Recipe Detail's US/Metric choice for this session, which starts
+  // on Profile's Default units. Absent means "use the default".
+  PrepMode: { recipeId: string; scale?: number; units?: MeasurementSystem };
+  CookMode: { recipeId: string; stepIndex?: number; scale?: number; units?: MeasurementSystem };
   // `theme` is no longer read: Post-Cook is always Cream, whichever theme the
   // cook used. Kept so existing callers and restored stacks still type-check.
   PostCook: { recipeId: string; cookId: string; scale?: number; theme?: 'dark' | 'light' };
   // The Import sheet. `mode` picks its method (absent means Link); Home's
   // "Paste a link" door passes `link`, which also focuses the field.
-  // `prefilledUrl` (share extension, onboarding demo) fills the link field.
+  // `prefilledUrl` (the share extension) fills the link field.
   Import: { prefilledUrl?: string; mode?: ImportMode } | undefined;
   Showcase: undefined;
-  CookingFrequency: undefined;
-  DietaryPreferences: undefined;
-  SkillLevel: undefined;
-  DefaultServingSize: undefined;
-  DisplayName: undefined;
 };
 
 export type TabsParamList = {
@@ -46,9 +44,9 @@ export type TabsParamList = {
 };
 
 export type OnboardingStackParamList = {
-  ValueProp: undefined;
-  AhaMoment: undefined;
-  Preferences: undefined;
+  Welcome: undefined;
+  Amounts: undefined;
+  Name: undefined;
 };
 
 // Augment the global RootParamList so useNavigation() is typed throughout the app

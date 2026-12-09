@@ -44,7 +44,6 @@ import { CategoryPickerSheet } from '../../components/CategoryPickerSheet';
 import { useRecipeDetail } from '../../data/hooks';
 import {
   getUserPreferences,
-  setMeasurementSystem,
   type MeasurementSystem,
 } from '../../data/preferences';
 import {
@@ -193,8 +192,8 @@ export function RecipeDetailScreen() {
     );
   };
 
-  // Load the persisted measurement preference once; default ('imperial') is
-  // already the initial state so first render before this completes is fine.
+  // Start on Profile's Default units; default ('imperial') is already the
+  // initial state so first render before this completes is fine.
   useEffect(() => {
     let cancelled = false;
     getUserPreferences().then((prefs) => {
@@ -205,12 +204,11 @@ export function RecipeDetailScreen() {
     };
   }, []);
 
+  // Session-only, like the serving scale: it rides the params into Prep and
+  // Cook Mode and never changes the Default units saved on Profile.
   const handleToggleSystem = (next: MeasurementSystem) => {
     if (next === system) return;
     setSystem(next);
-    setMeasurementSystem(next).catch((e) =>
-      console.error('[recipeDetail] failed to persist measurement system', e),
-    );
   };
 
   const handleViewOriginal = async (url: string) => {
@@ -348,8 +346,8 @@ export function RecipeDetailScreen() {
   ];
 
   const startCooking = () => {
-    if (hasPrepTasks) navigation.navigate('PrepMode', { recipeId: recipe.id, scale });
-    else navigation.navigate('CookMode', { recipeId: recipe.id, scale });
+    if (hasPrepTasks) navigation.navigate('PrepMode', { recipeId: recipe.id, scale, units: system });
+    else navigation.navigate('CookMode', { recipeId: recipe.id, scale, units: system });
   };
 
   return (

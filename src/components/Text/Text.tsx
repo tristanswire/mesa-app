@@ -24,9 +24,13 @@ export interface TextProps {
   onTextLayout?: RNTextProps['onTextLayout'];
   // e.g. 'header' for a screen's headline, so VoiceOver's rotor finds it.
   accessibilityRole?: RNTextProps['accessibilityRole'];
-  // Shrinks a one-line text to fit its width (Post-Cook's "Nice work." on a
-  // narrow or zoomed screen). With numberOfLines={1} only.
+  // Shrinks text to fit its width and numberOfLines (Post-Cook's "Nice
+  // work.", Onboarding's two-line "Just the / recipe.").
   adjustsFontSizeToFit?: boolean;
+  /** With adjustsFontSizeToFit: the smallest scale it may shrink to. */
+  minimumFontScale?: number;
+  /** Read by VoiceOver in place of the text ("Step 1 of 3" for "01 / 03"). */
+  accessibilityLabel?: string;
   children: React.ReactNode;
 }
 
@@ -41,6 +45,8 @@ export function Text({
   onTextLayout,
   accessibilityRole,
   adjustsFontSizeToFit,
+  minimumFontScale,
+  accessibilityLabel,
   children,
 }: TextProps) {
   const spec = typography[role];
@@ -54,6 +60,8 @@ export function Text({
       onTextLayout={onTextLayout}
       accessibilityRole={accessibilityRole}
       adjustsFontSizeToFit={adjustsFontSizeToFit}
+      minimumFontScale={minimumFontScale}
+      accessibilityLabel={accessibilityLabel}
       style={[
         {
           fontFamily: spec.fontFamily,

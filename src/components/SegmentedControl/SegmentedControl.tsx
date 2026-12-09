@@ -25,8 +25,10 @@ export interface SegmentedControlProps<T> {
    * 'md' (default): 44 track, 36 segments, sized to their labels.
    * 'lg': Import's method control, a full-width 48 track (radius 24) of equal
    * 40-tall segments (radius 20).
+   * 'sm': Profile's compact Default units, a 36 track (radius 18, padding 3)
+   * of 30-tall segments (radius 15, padding 0 14).
    */
-  size?: 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg';
 }
 
 /**
@@ -45,11 +47,12 @@ export function SegmentedControl<T extends string | number>({
   size = 'md',
 }: SegmentedControlProps<T>) {
   const large = size === 'lg';
+  const small = size === 'sm';
   return (
     <View style={styles.group}>
       {!hideLabel && <Text role="controlLabel">{label}</Text>}
       <View
-        style={[styles.track, large && styles.trackLarge]}
+        style={[styles.track, large && styles.trackLarge, small && styles.trackSmall]}
         accessibilityRole="radiogroup"
         accessibilityLabel={label}
       >
@@ -65,7 +68,12 @@ export function SegmentedControl<T extends string | number>({
               accessibilityRole="radio"
               accessibilityState={{ checked: active }}
               accessibilityLabel={option.accessibilityLabel ?? option.label}
-              style={[styles.segment, large && styles.segmentLarge, active && styles.active]}
+              style={[
+                styles.segment,
+                large && styles.segmentLarge,
+                small && styles.segmentSmall,
+                active && styles.active,
+              ]}
             >
               {Icon && <Icon size={18} color={active ? colors.ink : colors.mute} strokeWidth={1.5} />}
               <Text role={active ? 'segmentActive' : 'segment'} numberOfLines={1} maxFontSizeMultiplier={large ? 1.4 : undefined}>
@@ -97,6 +105,11 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 24,
   },
+  trackSmall: {
+    minHeight: 36,
+    borderRadius: 18,
+    padding: 3,
+  },
   segment: {
     minHeight: 36,
     minWidth: 44,
@@ -112,6 +125,10 @@ const styles = StyleSheet.create({
     minHeight: 40,
     borderRadius: 20,
     paddingHorizontal: 8,
+  },
+  segmentSmall: {
+    minHeight: 30,
+    borderRadius: 15,
   },
   active: {
     backgroundColor: colors.white,

@@ -219,8 +219,8 @@ export function useProfileStats() {
   };
 }
 
-// Preferences change rarely. Skip useLiveQuery — Profile re-fetches on focus
-// when navigating back from an edit screen (see ProfileScreen useFocusEffect).
+// Preferences change rarely. Skip useLiveQuery — callers re-fetch on focus or
+// after their own writes (see ProfileScreen and HomeScreen).
 export function useUserPreferences() {
   const [data, setData] = useState<UserPreferences | null>(null);
 

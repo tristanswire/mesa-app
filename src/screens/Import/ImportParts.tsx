@@ -1,39 +1,10 @@
-import { ArrowRight, ChevronRight, type LucideIcon } from 'lucide-react-native';
+import { ChevronRight, type LucideIcon } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { colors, withAlpha } from '../../theme';
 
 const RULE = withAlpha(colors.ink, 0.14);
-
-/** Full-width Terracotta pill: 52 tall, radius 26, Cream 17/600 label and an arrow. */
-export function PrimaryPill({
-  label,
-  onPress,
-  disabled = false,
-  style,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  style?: StyleProp<ViewStyle>;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      style={({ pressed }) => [styles.primary, disabled && styles.disabled, pressed && styles.pressed, style]}
-    >
-      <Text role="actionButton" numberOfLines={1} maxFontSizeMultiplier={1.3}>
-        {label}
-      </Text>
-      <ArrowRight size={20} color={colors.cream} strokeWidth={1.5} />
-    </Pressable>
-  );
-}
 
 /** Error-state Oat pill: 48 tall, radius 24, an Ink icon 18 and a 15/600 label. */
 export function OatPill({ icon: Icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
@@ -94,19 +65,6 @@ export function PhotoRow({
 }
 
 const styles = StyleSheet.create({
-  primary: {
-    minHeight: 52,
-    borderRadius: 26,
-    paddingHorizontal: 24,
-    backgroundColor: colors.terracotta,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  disabled: {
-    opacity: 0.4,
-  },
   pressed: {
     opacity: 0.8,
   },

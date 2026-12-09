@@ -81,3 +81,12 @@ export type { SegmentedControlProps, SegmentOption } from './SegmentedControl';
 
 export { BottomSheet, SCRIM_COLOR, SHEET_DURATION_MS } from './BottomSheet';
 export type { BottomSheetProps } from './BottomSheet';
+
+export { SettingsRow } from './SettingsRow';
+export type { SettingsRowProps } from './SettingsRow';
+
+export { PillButton } from './PillButton';
+export type { PillButtonProps } from './PillButton';
+
+export { NameField } from './NameField';
+export type { NameFieldProps } from './NameField';

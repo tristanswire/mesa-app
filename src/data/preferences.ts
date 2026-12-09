@@ -24,14 +24,6 @@ export type UserPreferences = {
   cookModeTheme: CookModeThemePreference | null;
 };
 
-export type OnboardingResult = {
-  cookingFrequency: CookingFrequency;
-  dietaryPreferences: string[];
-  skillLevel: SkillLevel;
-  /** Optional. Blank or omitted leaves the name unset. */
-  displayName?: string | null;
-};
-
 export async function getUserPreferences(): Promise<UserPreferences> {
   const userId = await getCurrentUserId();
   const result = await db
@@ -76,20 +68,16 @@ export async function hasCompletedOnboarding(): Promise<boolean> {
   return prefs.hasCompletedOnboarding;
 }
 
-export async function completeOnboarding(result: OnboardingResult): Promise<void> {
+/**
+ * The last step of onboarding: mark it done and keep the first name if one
+ * was typed. A blank name leaves any saved name alone.
+ */
+export async function finishOnboarding(displayName: string | null): Promise<void> {
   const userId = await getCurrentUserId();
-  const displayName = normalizeDisplayName(result.displayName);
+  const clean = normalizeDisplayName(displayName);
   await db
     .update(userPreferences)
-    .set({
-      cookingFrequency: result.cookingFrequency,
-      dietaryPreferences: JSON.stringify(result.dietaryPreferences),
-      skillLevel: result.skillLevel,
-      hasCompletedOnboarding: true,
-      // Only touched when a name was given, so finishing onboarding can never
-      // wipe one that was saved earlier.
-      ...(displayName ? { displayName } : {}),
-    })
+    .set({ hasCompletedOnboarding: true, ...(clean ? { displayName: clean } : {}) })
     .where(eq(userPreferences.userId, userId));
 }
 
@@ -123,54 +111,6 @@ export async function setCookModeTheme(theme: CookModeThemePreference): Promise<
   await db
     .update(userPreferences)
     .set({ cookModeTheme: theme })
-    .where(eq(userPreferences.userId, userId));
-}
-
-export async function setTimerSoundEnabled(enabled: boolean): Promise<void> {
-  const userId = await getCurrentUserId();
-  await db
-    .update(userPreferences)
-    .set({ timerSoundEnabled: enabled })
-    .where(eq(userPreferences.userId, userId));
-}
-
-export async function setShowRatingPrompt(enabled: boolean): Promise<void> {
-  const userId = await getCurrentUserId();
-  await db
-    .update(userPreferences)
-    .set({ showRatingPrompt: enabled })
-    .where(eq(userPreferences.userId, userId));
-}
-
-export async function setCookingFrequency(value: CookingFrequency): Promise<void> {
-  const userId = await getCurrentUserId();
-  await db
-    .update(userPreferences)
-    .set({ cookingFrequency: value })
-    .where(eq(userPreferences.userId, userId));
-}
-
-export async function setDietaryPreferences(values: string[]): Promise<void> {
-  const userId = await getCurrentUserId();
-  await db
-    .update(userPreferences)
-    .set({ dietaryPreferences: JSON.stringify(values) })
-    .where(eq(userPreferences.userId, userId));
-}
-
-export async function setSkillLevel(value: SkillLevel): Promise<void> {
-  const userId = await getCurrentUserId();
-  await db
-    .update(userPreferences)
-    .set({ skillLevel: value })
-    .where(eq(userPreferences.userId, userId));
-}
-
-export async function setDefaultServingSize(value: number): Promise<void> {
-  const userId = await getCurrentUserId();
-  await db
-    .update(userPreferences)
-    .set({ defaultServingSize: value })
     .where(eq(userPreferences.userId, userId));
 }
 

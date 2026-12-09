@@ -2,9 +2,17 @@ import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/n
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowRight, Search } from 'lucide-react-native';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLiveReduceMotion } from '../../hooks/useLiveReduceMotion';
 import { CAPSULE_NAV_CLEARANCE } from '../../components/CapsuleNav';
 import { Text } from '../../components/Text';
 import {
@@ -244,6 +252,7 @@ function HomeView({ data }: { data: HomeData }) {
           {doors.map((door, i) => (
             <DoorRow
               key={door.title}
+              index={i}
               number={String(i + 1).padStart(2, '0')}
               door={door}
               // States 6 and 7 close the list with a bottom rule.
@@ -262,36 +271,98 @@ function HomeView({ data }: { data: HomeData }) {
   );
 }
 
-function DoorRow({ number, door, closing }: { number: string; door: Door; closing: boolean }) {
+// ─── Motion ───────────────────────────────────────────────────────────────────
+
+/** Motion #3: door rows rise 8 and fade in, 40ms apart, once per launch. */
+const DOOR_RISE = 8;
+const DOOR_STAGGER_MS = 40;
+const DOOR_ENTER_MS = 240;
+/** Pressing a door nudges its arrow 4 to the right. */
+const ARROW_NUDGE = 4;
+const ARROW_NUDGE_MS = 120;
+
+/**
+ * Whether Home's doors have already made their entrance since launch. Module
+ * state, so it survives Home remounting (a data reload, a reset to Tabs) and
+ * resets only with the JS context.
+ */
+let doorsEntered = false;
+
+function DoorRow({
+  index,
+  number,
+  door,
+  closing,
+}: {
+  index: number;
+  number: string;
+  door: Door;
+  closing: boolean;
+}) {
+  const reduceMotion = useLiveReduceMotion();
+  // Decided on first render: animate only the first time Home appears.
+  const animateIn = useRef(!doorsEntered && !reduceMotion).current;
+  const enter = useSharedValue(animateIn ? 0 : 1);
+  const nudge = useSharedValue(0);
+
+  useEffect(() => {
+    doorsEntered = true;
+    if (!animateIn) return;
+    enter.value = withDelay(
+      index * DOOR_STAGGER_MS,
+      withTiming(1, { duration: DOOR_ENTER_MS, easing: Easing.out(Easing.cubic) }),
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, on mount
+
+  const enterStyle = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateY: (1 - enter.value) * DOOR_RISE }],
+  }));
+  const arrowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: nudge.value }] }));
+
+  const pressIn = () => {
+    if (reduceMotion) return;
+    nudge.value = withTiming(ARROW_NUDGE, { duration: ARROW_NUDGE_MS, easing: Easing.out(Easing.quad) });
+  };
+  const pressOut = () => {
+    nudge.value = reduceMotion ? 0 : withTiming(0, { duration: ARROW_NUDGE_MS, easing: Easing.out(Easing.quad) });
+  };
+
   return (
-    <Pressable
-      onPress={door.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={door.accessibilityLabel}
-      style={({ pressed }) => [styles.row, closing && styles.rowClosing, pressed && styles.pressed]}
-    >
-      <View style={styles.rowText}>
-        <Text role="sectionLabel" color="mute" style={styles.number}>
-          {number}
-        </Text>
-        {/* Scaling is capped so the longest title ("Snap a photo") wraps to
-            at most two lines of whole words; the row has no fixed height, so it
-            grows rather than clipping. */}
-        <Text role="display" color="ink" style={styles.title} maxFontSizeMultiplier={1.35}>
-          {door.title}
-        </Text>
-        <Text role="body" color="mute" style={styles.subline} numberOfLines={1}>
-          {door.subline}
-        </Text>
-      </View>
-      <View style={[styles.arrow, door.primary ? styles.arrowPrimary : styles.arrowSecondary]}>
-        <ArrowRight
-          size={22}
-          color={door.primary ? colors.cream : colors.ink}
-          strokeWidth={1.8}
-        />
-      </View>
-    </Pressable>
+    <Animated.View style={enterStyle}>
+      <Pressable
+        onPress={door.onPress}
+        onPressIn={pressIn}
+        onPressOut={pressOut}
+        accessibilityRole="button"
+        accessibilityLabel={door.accessibilityLabel}
+        style={({ pressed }) => [styles.row, closing && styles.rowClosing, pressed && styles.pressed]}
+      >
+        <View style={styles.rowText}>
+          <Text role="sectionLabel" color="mute" style={styles.number}>
+            {number}
+          </Text>
+          {/* Scaling is capped so the longest title ("Snap a photo") wraps to
+              at most two lines of whole words; the row has no fixed height, so it
+              grows rather than clipping. */}
+          <Text role="display" color="ink" style={styles.title} maxFontSizeMultiplier={1.35}>
+            {door.title}
+          </Text>
+          <Text role="body" color="mute" style={styles.subline} numberOfLines={1}>
+            {door.subline}
+          </Text>
+        </View>
+        <View style={[styles.arrow, door.primary ? styles.arrowPrimary : styles.arrowSecondary]}>
+          <Animated.View style={arrowStyle}>
+            <ArrowRight
+              size={22}
+              color={door.primary ? colors.cream : colors.ink}
+              strokeWidth={1.8}
+            />
+          </Animated.View>
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

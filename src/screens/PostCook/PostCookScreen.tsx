@@ -118,6 +118,7 @@ function RatingStar({
   fillDelayMs,
   popToken,
   reduceMotion,
+  animate,
   onPress,
 }: {
   value: number;
@@ -126,6 +127,8 @@ function RatingStar({
   /** Changes each time this star is tapped, to replay its pop. */
   popToken: number;
   reduceMotion: boolean;
+  /** False until the user taps a star: a prefilled rating shows at once. */
+  animate: boolean;
   onPress: () => void;
 }) {
   const fill = useSharedValue(filled ? 1 : 0);
@@ -138,12 +141,12 @@ function RatingStar({
     cancelAnimation(fill);
     // Unfilling is instant; a star that was already filling (a new tap
     // landed mid-ripple) completes at once; only newly filled stars ripple.
-    if (!filled || reduceMotion || already) {
+    if (!filled || reduceMotion || already || !animate) {
       fill.value = filled ? 1 : 0;
       return;
     }
     fill.value = withDelay(fillDelayMs, withTiming(1, { duration: STAR_FILL_MS }));
-  }, [filled, fillDelayMs, reduceMotion, fill]);
+  }, [filled, fillDelayMs, reduceMotion, animate, fill]);
 
   useEffect(() => {
     if (popToken === 0 || reduceMotion) return;
@@ -190,6 +193,9 @@ export function PostCookScreen() {
   // the fill ripple starts from.
   const [pop, setPop] = useState<{ value: number; token: number }>({ value: 0, token: 0 });
   const [fillFrom, setFillFrom] = useState(1);
+  // Only a user's tap animates the stars; a re-cook's prefilled rating fills
+  // instantly.
+  const [animateStars, setAnimateStars] = useState(false);
   // Nothing is written until the user rates or types, so an untouched
   // Post-Cook leaves this cook unrated, as before.
   const touched = useRef(false);
@@ -264,6 +270,7 @@ export function PostCookScreen() {
       void saveNotesNow();
     }
     latest.current.rating = next;
+    setAnimateStars(true);
     setFillFrom((rating ?? 0) + 1);
     setRating(next);
     setPop((p) => ({ value, token: p.token + 1 }));
@@ -436,6 +443,7 @@ export function PostCookScreen() {
                 fillDelayMs={Math.max(0, value - fillFrom) * STAR_STAGGER_MS}
                 popToken={pop.value === value ? pop.token : 0}
                 reduceMotion={reduceMotion}
+                animate={animateStars}
                 onPress={() => handleStarPress(value)}
               />
             );

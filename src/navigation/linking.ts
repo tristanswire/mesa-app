@@ -5,8 +5,7 @@ import type { RootStackParamList } from './types';
 // `openHostApp("import?prefilledUrl=<encoded>")` which routes here as
 // `mesa://import?prefilledUrl=...`. React Navigation maps the path to the
 // nested Import modal inside Main and passes the query param through as
-// `route.params.prefilledUrl` — same shape ImportScreen reads from the
-// AhaMoment "Import your first recipe" CTA, so no screen-side change.
+// `route.params.prefilledUrl`, which ImportScreen reads into the link field.
 export const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['mesa://'],
   config: {

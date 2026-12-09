@@ -44,13 +44,3 @@ export function formatHomeGreeting(
   const clean = normalizeDisplayName(name);
   return clean ? `${word}, ${clean}. ${ending}` : `${word}. ${ending}`;
 }
-
-/**
- * The Profile avatar letter, or null when there is no name (Profile then shows
- * the chef-hat icon instead).
- */
-export function nameInitial(name: string | null | undefined): string | null {
-  const clean = normalizeDisplayName(name);
-  if (!clean) return null;
-  return Array.from(clean)[0].toLocaleUpperCase();
-}

@@ -19,7 +19,7 @@ import { getCurrentUserId } from './user';
  * Why an import failed, so the error state can pick its words:
  * - `no_recipe`: the service answered but found no recipe (a page with no
  *   recipe, a page it couldn't fetch, an unreadable photo). For a link the
- *   error state shows its own "No recipe found" copy.
+ *   error state picks its own words from the message (lib/importErrors).
  * - `service`: rate limits, size limits, bad requests and network failures.
  *   The message is shown as is.
  * - `cancelled`: the caller aborted. Nothing to show.

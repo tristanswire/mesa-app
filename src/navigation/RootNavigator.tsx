@@ -17,8 +17,8 @@ export function RootNavigator() {
     return <View style={{ flex: 1, backgroundColor: colors.cream }} />;
   }
 
-  // Both screens stay registered so the Profile debug link can still navigate to
-  // Onboarding for preference re-edit. initialRouteName is the gate.
+  // Both screens stay registered so Profile's dev-only "Open Onboarding
+  // (debug)" row can navigate to Onboarding. initialRouteName is the gate.
   return (
     <Stack.Navigator
       initialRouteName={complete ? 'Main' : 'Onboarding'}
